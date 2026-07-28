@@ -1,0 +1,51 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Ooumph BMS — docker-compose
+#
+#  Quick start:
+#    cp .env.example .env          # fill in your API keys
+#    docker compose up --build     # build + start
+#    docker compose up -d          # start in background
+#    docker compose down           # stop
+#    docker compose logs -f api    # stream logs
+# ─────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── BMS API Server ──────────────────────────────────────────────────────────
+  api:
+    build: .
+    image: ooumph-bms:latest
+    container_name: ooumph-bms-api
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
+    ports:
+      - "${API_PORT:-8000}:8000"
+
+    volumes:
+      # SQLite database — persisted on host
+      - ./data:/app/data
+
+      # Pipeline outputs (JSON, reports)
+      - ./outputs:/app/outputs
+
+      # ChromaDB vector store
+      - ./chroma_db:/app/chroma_db
+
+      # Uploaded tender PDFs, transcripts, corrigenda
+      - ./uploads:/app/uploads
+
+      # Source tender PDFs (read-only input)
+      - "${INPUT_DIR:-./input}:/data/input:ro"
+
+      # Log files
+      - ./logs:/app/logs
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

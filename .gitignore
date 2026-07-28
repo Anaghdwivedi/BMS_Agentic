@@ -1,0 +1,35 @@
+# Virtual Environments
+bid_env/
+venv/
+env/
+.env
+
+# Python Caches & Logs
+__pycache__/
+*.py[cod]
+*$py.class
+*.log
+
+# Project-Specific Data & Outputs
+chroma_db/
+outputs/
+
+# User input files (keep folder structure via .gitkeep, ignore contents)
+input/*.pdf
+input/**/*.pdf
+input/company/*.json
+input/firefly_meetings/*.txt
+input/firefly_meetings/*.json
+
+# Local Databases
+data/*.db
+
+# Testing
+.pytest_cache/
+
+# IDE Settings
+.vscode/
+.idea/
+
+# Microsoft Office temp/lock files
+~$*

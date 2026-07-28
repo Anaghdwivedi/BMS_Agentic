@@ -1,0 +1,12 @@
+# ── Core dependencies ─────────────────────────────────────────────────────────
+google-genai          # Gemini Live API (STT + LLM + TTS, native audio)
+httpx                 # Async HTTP client (Twilio REST API)
+websockets            # WebSocket server for Twilio Media Streams
+python-dotenv         # Load .env environment variables
+# Tunnel: uses cloudflared (installed separately, not a pip package)
+# Install: curl -sL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared && chmod +x /tmp/cloudflared && sudo mv /tmp/cloudflared /usr/local/bin/
+colorama              # Colored terminal output (cross-platform)
+
+# Notes:
+# * The `audioop` module used for mulaw↔PCM conversion ships with Python 3.12.
+#   On Python 3.13+ it was removed from stdlib — install `audioop-lts` then.

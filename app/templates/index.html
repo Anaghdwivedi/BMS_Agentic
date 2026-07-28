@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ app_name }} Dashboard</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--surface:#161b22;--surface2:#21262d;--border:#30363d;
+  --accent:#58a6ff;--success:#3fb950;--warning:#d29922;--danger:#f85149;
+  --text:#e6edf3;--text-muted:#8b949e;--text-dim:#484f58;
+  --radius:6px;--radius-lg:12px;--transition:0.18s ease;
+}
+body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;font-size:14px;line-height:1.5}
+
+/* ── Header ── */
+.header{display:flex;align-items:center;justify-content:space-between;padding:0 24px;height:56px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100}
+.header-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px}
+.header-brand .logo{width:28px;height:28px;background:linear-gradient(135deg,var(--accent),#a78bfa);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;color:#fff}
+.header-right{display:flex;align-items:center;gap:12px}
+.health-dot{width:8px;height:8px;border-radius:50%;background:var(--text-dim);transition:background var(--transition)}
+.health-dot.online{background:var(--success);box-shadow:0 0 6px var(--success)}
+.health-dot.offline{background:var(--danger);box-shadow:0 0 6px var(--danger)}
+.health-label{font-size:12px;color:var(--text-muted)}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:var(--radius);border:1px solid var(--border);background:var(--surface2);color:var(--text);cursor:pointer;font-size:13px;font-weight:500;transition:all var(--transition);text-decoration:none}
+.btn:hover{background:var(--border);border-color:#484f58}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#000}
+.btn-primary:hover{background:#79b8ff;border-color:#79b8ff}
+.btn-danger{background:transparent;border-color:var(--danger);color:var(--danger)}
+.btn-danger:hover{background:var(--danger);color:#fff}
+.btn-sm{padding:4px 10px;font-size:12px}
+
+/* ── Nav Tabs ── */
+.nav{display:flex;border-bottom:1px solid var(--border);background:var(--surface);padding:0 24px;gap:2px}
+.nav-tab{padding:12px 16px;cursor:pointer;color:var(--text-muted);border-bottom:2px solid transparent;font-size:13px;font-weight:500;transition:all var(--transition);user-select:none}
+.nav-tab:hover{color:var(--text)}
+.nav-tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+/* ── Layout ── */
+.main{padding:24px;max-width:1400px;margin:0 auto}
+.tab-panel{display:none}.tab-panel.active{display:block}
+
+/* ── Cards ── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;margin-bottom:16px}
+.card-title{font-size:13px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:16px}
+
+/* ── Stat Grid ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:24px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px}
+.stat-val{font-size:28px;font-weight:700;line-height:1.1}
+.stat-label{font-size:12px;color:var(--text-muted);margin-top:4px}
+.stat-val.accent{color:var(--accent)}
+.stat-val.success{color:var(--success)}
+.stat-val.warning{color:var(--warning)}
+.stat-val.danger{color:var(--danger)}
+
+/* ── Tables ── */
+.table-wrap{overflow-x:auto;border-radius:var(--radius-lg);border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse}
+th{background:var(--surface2);color:var(--text-muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px;padding:10px 14px;text-align:left;border-bottom:1px solid var(--border)}
+td{padding:10px 14px;border-bottom:1px solid var(--border);font-size:13px;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(88,166,255,.04)}
+
+/* ── Stage Progress Bar ── */
+.stage-bar{display:flex;gap:2px;height:6px;border-radius:3px;overflow:hidden;width:120px}
+.stage-seg{flex:1;background:var(--border)}
+.stage-seg.done{background:var(--success)}
+.stage-seg.pending{background:var(--text-dim)}
+
+/* ── Badges ── */
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:600}
+.badge-success{background:rgba(63,185,80,.15);color:var(--success)}
+.badge-danger{background:rgba(248,81,73,.15);color:var(--danger)}
+.badge-warning{background:rgba(210,153,34,.15);color:var(--warning)}
+.badge-info{background:rgba(88,166,255,.15);color:var(--accent)}
+.badge-neutral{background:var(--surface2);color:var(--text-muted)}
+
+/* ── Forms ── */
+.form-row{margin-bottom:14px}
+.form-label{display:block;font-size:12px;font-weight:600;color:var(--text-muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.4px}
+.form-input,.form-select,.form-textarea{width:100%;padding:8px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-size:13px;font-family:inherit;outline:none;transition:border-color var(--transition)}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:var(--accent)}
+.form-textarea{resize:vertical;min-height:120px}
+.form-hint{font-size:11px;color:var(--text-muted);margin-top:4px}
+
+/* ── Drop Zone ── */
+.drop-zone{border:2px dashed var(--border);border-radius:var(--radius-lg);padding:32px;text-align:center;cursor:pointer;transition:all var(--transition)}
+.drop-zone:hover,.drop-zone.drag-over{border-color:var(--accent);background:rgba(88,166,255,.05)}
+.drop-zone-icon{font-size:32px;margin-bottom:8px}
+.drop-zone p{color:var(--text-muted);font-size:13px}
+.drop-zone small{font-size:11px;color:var(--text-dim)}
+
+/* ── Upload Grid ── */
+.upload-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.upload-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px}
+.upload-card-title{font-size:13px;font-weight:600;margin-bottom:12px}
+
+/* ── Modal ── */
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:1000;display:none;align-items:center;justify-content:center;padding:24px}
+.modal-backdrop.open{display:flex}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);width:100%;max-width:680px;max-height:90vh;display:flex;flex-direction:column;animation:fadeUp .2s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+.modal-header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)}
+.modal-title{font-size:15px;font-weight:600}
+.modal-close{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;line-height:1;padding:4px}
+.modal-close:hover{color:var(--text)}
+.modal-body{padding:20px;overflow-y:auto;flex:1}
+.modal-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+
+/* ── Job Monitor ── */
+.job-status-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.spinner{width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress-bar{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:16px}
+.progress-fill{height:100%;background:var(--accent);border-radius:3px;transition:width .4s ease}
+.job-log{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px;font-family:monospace;font-size:12px;color:var(--text-muted);max-height:200px;overflow-y:auto;white-space:pre-wrap}
+
+/* ── Stage Checklist ── */
+.stage-list{display:flex;flex-direction:column;gap:6px}
+.stage-item{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--surface2);border-radius:var(--radius)}
+.stage-icon{font-size:14px;width:20px;text-align:center;flex-shrink:0}
+.stage-name{flex:1;font-size:12px;font-weight:500}
+.stage-actions{display:flex;gap:6px}
+
+/* ── HITL Queue ── */
+.hitl-item{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:16px;margin-bottom:12px}
+.hitl-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
+.hitl-meta{font-size:12px;color:var(--text-muted)}
+.hitl-actions{display:flex;gap:8px;flex-shrink:0}
+.comment-input{width:100%;padding:8px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);font-size:13px;font-family:inherit;outline:none;margin-top:8px}
+
+/* ── Toast ── */
+#toast-container{position:fixed;bottom:24px;right:24px;z-index:2000;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);padding:12px 16px;font-size:13px;display:flex;align-items:center;gap:10px;min-width:260px;box-shadow:0 4px 20px rgba(0,0,0,.4);animation:slideIn .2s ease;max-width:380px}
+@keyframes slideIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.toast.success .toast-icon{color:var(--success)}
+.toast.error .toast-icon{color:var(--danger)}
+.toast.info .toast-icon{color:var(--accent)}
+.toast.warning .toast-icon{color:var(--warning)}
+
+/* ── API Key Banner ── */
+.api-key-banner{background:rgba(248,81,73,.1);border:1px solid rgba(248,81,73,.3);border-radius:var(--radius-lg);padding:12px 16px;display:flex;align-items:center;gap:12px;margin-bottom:16px;font-size:13px}
+.api-key-banner.hidden{display:none}
+.key-icon{font-size:20px}
+
+/* ── Section headers ── */
+.section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.section-title{font-size:16px;font-weight:700}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:768px){.two-col{grid-template-columns:1fr}}
+
+/* ── Empty state ── */
+.empty-state{text-align:center;padding:48px 24px;color:var(--text-muted)}
+.empty-state .empty-icon{font-size:40px;margin-bottom:12px}
+.empty-state p{font-size:13px}
+
+/* ── Code ── */
+pre.code{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:12px;font-size:12px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow-y:auto}
+
+.divider{border:none;border-top:1px solid var(--border);margin:16px 0}
+.mt-4{margin-top:16px}
+.text-sm{font-size:12px;color:var(--text-muted)}
+</style>
+</head>
+<body data-app-name="{{ app_name }}" data-app-version="{{ app_version }}">
+
+<!-- ── Toast Container ── -->
+<div id="toast-container"></div>
+
+<!-- ── Header ── -->
+<header class="header">
+  <div class="header-brand">
+    <div class="logo">B</div>
+    <span id="app-title">BMS Dashboard</span>
+  </div>
+  <div class="header-right">
+    <span class="health-dot" id="health-dot"></span>
+    <span class="health-label" id="health-label">Checking…</span>
+    <button class="btn btn-sm" onclick="openApiKeyModal()">🔑 API Key</button>
+    <button class="btn btn-sm" onclick="refreshCurrentTab()">↺ Refresh</button>
+  </div>
+</header>
+
+<!-- ── Nav ── -->
+<nav class="nav">
+  <div class="nav-tab active" data-tab="dashboard">Dashboard</div>
+  <div class="nav-tab" data-tab="tenders">Tenders</div>
+  <div class="nav-tab" data-tab="run">Run Pipeline</div>
+  <div class="nav-tab" data-tab="upload">Upload Files</div>
+  <div class="nav-tab" data-tab="hitl">HITL Queue <span id="hitl-badge" class="badge badge-warning" style="display:none"></span></div>
+</nav>
+
+<!-- ── Main ── -->
+<main class="main">
+
+<!-- API Key Banner -->
+<div class="api-key-banner" id="api-key-banner">
+  <span class="key-icon">⚠️</span>
+  <div style="flex:1">
+    <strong>API Key Required</strong><br>
+    <span class="text-sm">Set your BMS API key to authenticate requests.</span>
+  </div>
+  <button class="btn btn-sm btn-primary" onclick="openApiKeyModal()">Set Key</button>
+</div>
+
+<!-- ══════════ TAB: DASHBOARD ══════════ -->
+<div class="tab-panel active" id="tab-dashboard">
+  <div class="section-header">
+    <span class="section-title">Overview</span>
+    <button class="btn btn-sm" onclick="loadDashboard()">↺ Refresh</button>
+  </div>
+
+  <div class="stat-grid" id="stat-grid">
+    <div class="stat"><div class="stat-val accent" id="stat-total">—</div><div class="stat-label">Total Tenders</div></div>
+    <div class="stat"><div class="stat-val success" id="stat-complete">—</div><div class="stat-label">Completed (Stage 13)</div></div>
+    <div class="stat"><div class="stat-val warning" id="stat-active">—</div><div class="stat-label">In Progress</div></div>
+    <div class="stat"><div class="stat-val" id="stat-jobs">—</div><div class="stat-label">Active Jobs</div></div>
+    <div class="stat"><div class="stat-val danger" id="stat-hitl">—</div><div class="stat-label">Pending HITL</div></div>
+  </div>
+
+  <div class="two-col">
+    <div class="card">
+      <div class="card-title">Recent Tenders</div>
+      <div id="recent-tenders">
+        <div class="empty-state"><div class="empty-icon">📋</div><p>Loading…</p></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Pending HITL Approvals</div>
+      <div id="dash-hitl">
+        <div class="empty-state"><div class="empty-icon">⏳</div><p>Loading…</p></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ TAB: TENDERS ══════════ -->
+<div class="tab-panel" id="tab-tenders">
+  <div class="section-header">
+    <span class="section-title">All Tenders</span>
+    <button class="btn btn-sm" onclick="loadTenders()">↺ Refresh</button>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Tender ID</th>
+          <th>Created</th>
+          <th>Progress</th>
+          <th>Stages Done</th>
+          <th>Latest Stage</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tenders-tbody">
+        <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ══════════ TAB: RUN PIPELINE ══════════ -->
+<div class="tab-panel" id="tab-run">
+  <div class="two-col">
+
+    <!-- Start New -->
+    <div class="card">
+      <div class="card-title">Start New Pipeline</div>
+      <div class="form-row">
+        <label class="form-label">Tender Text *</label>
+        <textarea class="form-textarea" id="new-tender-text" placeholder="Paste the full tender document text here…" style="min-height:180px"></textarea>
+        <div class="form-hint">Minimum 10 characters. The full RFP/NIT text.</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Vendor ID (optional)</label>
+        <input class="form-input" id="new-vendor-id" placeholder="e.g. VENDOR_001">
+      </div>
+      <div class="form-row">
+        <label class="form-label">Evaluation Method</label>
+        <select class="form-select" id="new-eval-method">
+          <option value="QCBS">QCBS (Quality & Cost Based)</option>
+          <option value="L1">L1 (Lowest Price)</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="startPipeline()">▶ Start Pipeline</button>
+    </div>
+
+    <!-- Resume -->
+    <div class="card">
+      <div class="card-title">Resume Pipeline</div>
+      <div class="form-row">
+        <label class="form-label">Tender ID *</label>
+        <input class="form-input" id="resume-tender-id" placeholder="e.g. TENDER_abc123">
+      </div>
+      <div class="form-row">
+        <label class="form-label">Resume from Stage</label>
+        <select class="form-select" id="resume-start-at">
+          <option value="1">Stage 1 — Tender Understanding</option>
+          <option value="2">Stage 2 — Query Generation</option>
+          <option value="3">Stage 3 — Pre-Bid Meeting</option>
+          <option value="4">Stage 4 — Post-Query Processing</option>
+          <option value="5">Stage 5 — Corrigendum Processing</option>
+          <option value="6">Stage 6 — Bid Planning</option>
+          <option value="7">Stage 7 — Proposal Drafting</option>
+          <option value="8">Stage 8 — Bid Validation</option>
+          <option value="9">Stage 9 — Technical Scoring</option>
+          <option value="10">Stage 10 — Financial Evaluation</option>
+          <option value="11">Stage 11 — Decision Engine</option>
+          <option value="12">Stage 12 — Guardrails Check</option>
+          <option value="13">Stage 13 — Final Report</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label class="form-label">Evaluation Method</label>
+        <select class="form-select" id="resume-eval-method">
+          <option value="QCBS">QCBS</option>
+          <option value="L1">L1</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" style="width:100%" onclick="resumePipeline()">↺ Resume Pipeline</button>
+
+      <hr class="divider">
+      <div class="card-title">Active Jobs</div>
+      <div id="active-jobs-list">
+        <div class="empty-state"><div class="empty-icon">⚙️</div><p>No active jobs</p></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ TAB: UPLOAD FILES ══════════ -->
+<div class="tab-panel" id="tab-upload">
+  <div class="section-header">
+    <span class="section-title">Upload Files</span>
+  </div>
+  <div class="upload-grid">
+
+    <div class="upload-card">
+      <div class="upload-card-title">📝 Meeting Transcript</div>
+      <div class="form-row">
+        <label class="form-label">Tender ID</label>
+        <input class="form-input" id="up-transcript-tid" placeholder="TENDER_xxx">
+      </div>
+      <div class="drop-zone" id="dz-transcript" onclick="document.getElementById('file-transcript').click()">
+        <div class="drop-zone-icon">📄</div>
+        <p>Click or drag & drop</p>
+        <small>Accepts .txt, .pdf</small>
+      </div>
+      <input type="file" id="file-transcript" accept=".txt,.pdf" style="display:none" onchange="handleFileSelect('transcript',this)">
+      <div id="up-transcript-name" class="text-sm mt-4"></div>
+      <button class="btn btn-primary mt-4" style="width:100%" onclick="uploadFile('transcript')">Upload Transcript</button>
+    </div>
+
+    <div class="upload-card">
+      <div class="upload-card-title">📋 Corrigendum</div>
+      <div class="form-row">
+        <label class="form-label">Tender ID</label>
+        <input class="form-input" id="up-corrigendum-tid" placeholder="TENDER_xxx">
+      </div>
+      <div class="drop-zone" id="dz-corrigendum" onclick="document.getElementById('file-corrigendum').click()">
+        <div class="drop-zone-icon">📋</div>
+        <p>Click or drag & drop</p>
+        <small>Accepts .pdf</small>
+      </div>
+      <input type="file" id="file-corrigendum" accept=".pdf" style="display:none" onchange="handleFileSelect('corrigendum',this)">
+      <div id="up-corrigendum-name" class="text-sm mt-4"></div>
+      <button class="btn btn-primary mt-4" style="width:100%" onclick="uploadFile('corrigendum')">Upload Corrigendum</button>
+    </div>
+
+    <div class="upload-card">
+      <div class="upload-card-title">🏢 Company Profile</div>
+      <div class="form-row">
+        <label class="form-label">Company ID / Vendor ID (optional)</label>
+        <input class="form-input" id="up-company-tid" placeholder="VENDOR_001">
+      </div>
+      <div class="drop-zone" id="dz-company" onclick="document.getElementById('file-company').click()">
+        <div class="drop-zone-icon">🏢</div>
+        <p>Click or drag & drop</p>
+        <small>Accepts .pdf</small>
+      </div>
+      <input type="file" id="file-company" accept=".pdf" style="display:none" onchange="handleFileSelect('company',this)">
+      <div id="up-company-name" class="text-sm mt-4"></div>
+      <button class="btn btn-primary mt-4" style="width:100%" onclick="uploadFile('company')">Upload Company Profile</button>
+    </div>
+
+    <div class="upload-card">
+      <div class="upload-card-title">📑 Tender PDF</div>
+      <div class="form-row">
+        <label class="form-label">Tender ID (optional)</label>
+        <input class="form-input" id="up-tenderpdf-tid" placeholder="TENDER_xxx">
+      </div>
+      <div class="drop-zone" id="dz-tenderpdf" onclick="document.getElementById('file-tenderpdf').click()">
+        <div class="drop-zone-icon">📑</div>
+        <p>Click or drag & drop</p>
+        <small>Accepts .pdf</small>
+      </div>
+      <input type="file" id="file-tenderpdf" accept=".pdf" style="display:none" onchange="handleFileSelect('tenderpdf',this)">
+      <div id="up-tenderpdf-name" class="text-sm mt-4"></div>
+      <button class="btn btn-primary mt-4" style="width:100%" onclick="uploadFile('tenderpdf')">Upload Tender PDF</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════ TAB: HITL QUEUE ══════════ -->
+<div class="tab-panel" id="tab-hitl">
+  <div class="section-header">
+    <span class="section-title">Human-in-the-Loop Queue</span>
+    <button class="btn btn-sm" onclick="loadHITL()">↺ Refresh</button>
+  </div>
+  <div id="hitl-queue-list">
+    <div class="empty-state"><div class="empty-icon">✅</div><p>Loading approvals…</p></div>
+  </div>
+</div>
+
+</main>
+
+<!-- ══════════ MODAL: API KEY ══════════ -->
+<div class="modal-backdrop" id="modal-apikey">
+  <div class="modal" style="max-width:480px">
+    <div class="modal-header">
+      <span class="modal-title">🔑 API Key Settings</span>
+      <button class="modal-close" onclick="closeModal('modal-apikey')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <label class="form-label">BMS API Key</label>
+        <input class="form-input" type="password" id="apikey-input" placeholder="Enter your BMS_API_KEY">
+        <div class="form-hint">Stored in your browser's localStorage. Never sent to third parties.</div>
+      </div>
+      <div class="form-row">
+        <label class="form-label">API Base URL</label>
+        <input class="form-input" id="apibase-input" placeholder="http://localhost:8000">
+        <div class="form-hint">Default: http://localhost:8000</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-apikey')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveApiKey()">Save</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ MODAL: JOB MONITOR ══════════ -->
+<div class="modal-backdrop" id="modal-job">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">⚙️ Pipeline Job Monitor</span>
+      <button class="modal-close" onclick="closeJobModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="job-status-row">
+        <div class="spinner" id="job-spinner"></div>
+        <div>
+          <div id="job-status-text" style="font-weight:600">—</div>
+          <div id="job-tender-text" class="text-sm"></div>
+        </div>
+        <span id="job-elapsed" class="text-sm" style="margin-left:auto"></span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="job-progress-fill" style="width:0%"></div>
+      </div>
+      <div id="job-meta" class="text-sm" style="margin-bottom:12px"></div>
+      <div class="job-log" id="job-log">Waiting for updates…</div>
+    </div>
+    <div class="modal-footer">
+      <span id="job-id-display" class="text-sm" style="margin-right:auto"></span>
+      <button class="btn" onclick="copyJobId()">Copy Job ID</button>
+      <button class="btn" onclick="closeJobModal()">Dismiss</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ MODAL: TENDER DETAIL ══════════ -->
+<div class="modal-backdrop" id="modal-tender">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header">
+      <span class="modal-title" id="tender-modal-title">Tender Detail</span>
+      <button class="modal-close" onclick="closeModal('modal-tender')">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="tender-modal-body"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('modal-tender')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════ MODAL: STAGE OUTPUT ══════════ -->
+<div class="modal-backdrop" id="modal-stage">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header">
+      <span class="modal-title" id="stage-modal-title">Stage Output</span>
+      <button class="modal-close" onclick="closeModal('modal-stage')">✕</button>
+    </div>
+    <div class="modal-body">
+      <pre class="code" id="stage-output-pre">Loading…</pre>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="copyStageOutput()">Copy JSON</button>
+      <button class="btn" onclick="closeModal('modal-stage')">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════
+const APP_NAME    = document.body.dataset.appName    || 'BMS';
+const APP_VERSION = document.body.dataset.appVersion || '';
+document.getElementById('app-title').textContent = APP_NAME + (APP_VERSION ? ' v' + APP_VERSION : '');
+document.title = APP_NAME + ' Dashboard';
+
+function apiBase() { return (localStorage.getItem('bms_api_base') || 'http://localhost:8000').replace(/\/+$/, ''); }
+function apiKey()  { return localStorage.getItem('bms_api_key') || ''; }
+
+function authHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  if (apiKey()) h['Authorization'] = 'Bearer ' + apiKey();
+  return h;
+}
+
+// ═══════════════════════════════════════════════
+//  API
+// ═══════════════════════════════════════════════
+async function apiFetch(path, opts = {}) {
+  const url = apiBase() + path;
+  const defaults = { headers: authHeaders() };
+  const merged = { ...defaults, ...opts, headers: { ...defaults.headers, ...(opts.headers || {}) } };
+  const res = await fetch(url, merged);
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const j = await res.json(); msg = j.detail || j.message || msg; } catch(e) {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+async function apiUpload(path, formData) {
+  const h = {};
+  if (apiKey()) h['Authorization'] = 'Bearer ' + apiKey();
+  const res = await fetch(apiBase() + path, { method: 'POST', headers: h, body: formData });
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const j = await res.json(); msg = j.detail || j.message || msg; } catch(e) {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+// ═══════════════════════════════════════════════
+//  NAV TABS
+// ═══════════════════════════════════════════════
+const TABS = ['dashboard', 'tenders', 'run', 'upload', 'hitl'];
+let currentTab = 'dashboard';
+
+document.querySelectorAll('.nav-tab').forEach(el => {
+  el.addEventListener('click', () => switchTab(el.dataset.tab));
+});
+
+function switchTab(name) {
+  currentTab = name;
+  document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === name));
+  document.querySelectorAll('.tab-panel').forEach(el => el.classList.toggle('active', el.id === 'tab-' + name));
+  refreshCurrentTab();
+}
+
+function refreshCurrentTab() {
+  switch (currentTab) {
+    case 'dashboard': loadDashboard(); break;
+    case 'tenders':   loadTenders();   break;
+    case 'run':       loadActiveJobs(); break;
+    case 'hitl':      loadHITL();      break;
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  HEALTH CHECK
+// ═══════════════════════════════════════════════
+async function checkHealth() {
+  const dot   = document.getElementById('health-dot');
+  const label = document.getElementById('health-label');
+  try {
+    const r = await apiFetch('/health');
+    dot.className   = 'health-dot online';
+    label.textContent = r.status || 'Online';
+  } catch(e) {
+    dot.className   = 'health-dot offline';
+    label.textContent = 'Offline';
+  }
+}
+checkHealth();
+setInterval(checkHealth, 30000);
+
+// ═══════════════════════════════════════════════
+//  API KEY MODAL
+// ═══════════════════════════════════════════════
+function openApiKeyModal() {
+  document.getElementById('apikey-input').value  = localStorage.getItem('bms_api_key')  || '';
+  document.getElementById('apibase-input').value = localStorage.getItem('bms_api_base') || 'http://localhost:8000';
+  document.getElementById('modal-apikey').classList.add('open');
+}
+function saveApiKey() {
+  localStorage.setItem('bms_api_key',  document.getElementById('apikey-input').value.trim());
+  localStorage.setItem('bms_api_base', document.getElementById('apibase-input').value.trim() || 'http://localhost:8000');
+  closeModal('modal-apikey');
+  checkBanner();
+  checkHealth();
+  toast('API key saved', 'success');
+}
+function checkBanner() {
+  document.getElementById('api-key-banner').classList.toggle('hidden', !!apiKey());
+}
+checkBanner();
+
+// ═══════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════
+function toast(msg, type = 'info', duration = 4000) {
+  const icons = { success: '✅', error: '❌', info: 'ℹ️', warning: '⚠️' };
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.innerHTML = '<span class="toast-icon">' + (icons[type] || 'ℹ️') + '</span><span>' + escHtml(msg) + '</span>';
+  const container = document.getElementById('toast-container');
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, duration);
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ═══════════════════════════════════════════════
+//  MODALS
+// ═══════════════════════════════════════════════
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+document.querySelectorAll('.modal-backdrop').forEach(el => {
+  el.addEventListener('click', e => { if (e.target === el) el.classList.remove('open'); });
+});
+
+// ═══════════════════════════════════════════════
+//  DASHBOARD
+// ═══════════════════════════════════════════════
+async function loadDashboard() {
+  try {
+    const [tendersResp, hitlResp] = await Promise.allSettled([
+      apiFetch('/tenders?limit=100'),
+      apiFetch('/hitl/pending'),
+    ]);
+
+    // Stats
+    const tenders = tendersResp.status === 'fulfilled' ? (tendersResp.value.tenders || []) : [];
+    const completed = tenders.filter(t => (t.stages_done || 0) === 13).length;
+    const inProgress = tenders.filter(t => (t.stages_done || 0) > 0 && (t.stages_done || 0) < 13).length;
+    document.getElementById('stat-total').textContent    = tenders.length;
+    document.getElementById('stat-complete').textContent = completed;
+    document.getElementById('stat-active').textContent   = inProgress;
+    document.getElementById('stat-jobs').textContent     = '—';
+
+    const hitlItems = hitlResp.status === 'fulfilled' ? (hitlResp.value.pending || []) : [];
+    document.getElementById('stat-hitl').textContent = hitlItems.length;
+    if (hitlItems.length > 0) {
+      const badge = document.getElementById('hitl-badge');
+      badge.textContent = hitlItems.length;
+      badge.style.display = 'inline';
+    }
+
+    // Recent tenders
+    const recEl = document.getElementById('recent-tenders');
+    if (!tenders.length) {
+      recEl.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><p>No tenders yet</p></div>';
+    } else {
+      recEl.innerHTML = '<div class="table-wrap"><table><thead><tr><th>Tender ID</th><th>Stages</th><th>Created</th></tr></thead><tbody>' +
+        tenders.slice(0, 8).map(t =>
+          '<tr onclick="openTenderModal(\'' + escHtml(t.tender_id) + '\')" style="cursor:pointer"><td>' + escHtml(t.tender_id) + '</td><td>' +
+          renderStageBar(t.stages_done || 0) + '</td><td class="text-sm">' + formatDate(t.created_at) + '</td></tr>'
+        ).join('') +
+        '</tbody></table></div>';
+    }
+
+    // HITL dash
+    const hitlEl = document.getElementById('dash-hitl');
+    if (!hitlItems.length) {
+      hitlEl.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>No pending approvals</p></div>';
+    } else {
+      hitlEl.innerHTML = hitlItems.slice(0, 5).map(item =>
+        '<div style="padding:8px 0;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+        '<div><div style="font-weight:600;font-size:13px">' + escHtml(item.tender_id) + '</div>' +
+        '<div class="text-sm">' + escHtml(item.task_type || '') + '</div></div>' +
+        '<button class="btn btn-sm btn-primary" onclick="switchTab(\'hitl\')">Review</button>' +
+        '</div>'
+      ).join('');
+    }
+  } catch(e) {
+    toast('Dashboard error: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  TENDERS LIST
+// ═══════════════════════════════════════════════
+async function loadTenders() {
+  const tbody = document.getElementById('tenders-tbody');
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px">Loading…</td></tr>';
+  try {
+    const r = await apiFetch('/tenders?limit=100');
+    const tenders = r.tenders || [];
+    if (!tenders.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px">No tenders found</td></tr>';
+      return;
+    }
+    tbody.innerHTML = tenders.map(t => {
+      const done = t.stages_done || 0;
+      const latest = t.latest_stage || 0;
+      return '<tr>' +
+        '<td style="font-family:monospace;font-size:12px">' + escHtml(t.tender_id) + '</td>' +
+        '<td class="text-sm">' + formatDate(t.created_at) + '</td>' +
+        '<td>' + renderStageBar(done) + '</td>' +
+        '<td><span class="badge badge-info">' + done + '/13</span></td>' +
+        '<td><span class="badge badge-neutral">S' + latest + '</span></td>' +
+        '<td><div style="display:flex;gap:6px">' +
+        '<button class="btn btn-sm" onclick="openTenderModal(\'' + escHtml(t.tender_id) + '\')">Detail</button>' +
+        '<button class="btn btn-sm" onclick="prefillResume(\'' + escHtml(t.tender_id) + '\',' + (latest+1) + ')">Resume</button>' +
+        '</div></td>' +
+        '</tr>';
+    }).join('');
+  } catch(e) {
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);padding:32px">' + escHtml(e.message) + '</td></tr>';
+  }
+}
+
+function prefillResume(tenderId, stage) {
+  document.getElementById('resume-tender-id').value = tenderId;
+  document.getElementById('resume-start-at').value  = Math.min(Math.max(stage, 1), 13);
+  switchTab('run');
+}
+
+// ═══════════════════════════════════════════════
+//  TENDER DETAIL MODAL
+// ═══════════════════════════════════════════════
+const STAGE_NAMES = [
+  '', 'Tender Understanding', 'Query Generation', 'Pre-Bid Meeting',
+  'Post-Query Processing', 'Corrigendum Processing', 'Bid Planning',
+  'Proposal Drafting', 'Bid Validation', 'Technical Scoring',
+  'Financial Evaluation', 'Decision Engine', 'Guardrails Check', 'Final Report'
+];
+
+async function openTenderModal(tenderId) {
+  document.getElementById('tender-modal-title').textContent = 'Tender: ' + tenderId;
+  document.getElementById('tender-modal-body').innerHTML = '<div style="text-align:center;padding:32px;color:var(--text-muted)">Loading…</div>';
+  document.getElementById('modal-tender').classList.add('open');
+  try {
+    const r = await apiFetch('/tenders/' + encodeURIComponent(tenderId));
+    const stages = r.pipeline_status || {};
+    const summary = r.summary || {};
+    let html = '';
+    if (summary.project_title || summary.procuring_entity) {
+      html += '<div class="card" style="margin-bottom:16px"><div class="card-title">Summary</div>';
+      if (summary.project_title) html += '<div style="font-weight:700;margin-bottom:4px">' + escHtml(summary.project_title) + '</div>';
+      if (summary.procuring_entity) html += '<div class="text-sm">' + escHtml(summary.procuring_entity) + '</div>';
+      if (summary.estimated_cost) html += '<div class="text-sm">Budget: ' + escHtml(summary.estimated_cost) + '</div>';
+      html += '</div>';
+    }
+    html += '<div class="stage-list">';
+    for (let n = 1; n <= 13; n++) {
+      const done = stages['stage_' + n];
+      html += '<div class="stage-item">' +
+        '<span class="stage-icon">' + (done ? '✅' : '⬜') + '</span>' +
+        '<span class="stage-name">Stage ' + n + ' — ' + STAGE_NAMES[n] + '</span>' +
+        '<div class="stage-actions">' +
+        (done ? '<button class="btn btn-sm" onclick="openStageOutput(\'' + escHtml(tenderId) + '\',' + n + ')">View</button>' : '') +
+        '</div></div>';
+    }
+    html += '</div>';
+    document.getElementById('tender-modal-body').innerHTML = html;
+  } catch(e) {
+    document.getElementById('tender-modal-body').innerHTML = '<div style="color:var(--danger)">' + escHtml(e.message) + '</div>';
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  STAGE OUTPUT MODAL
+// ═══════════════════════════════════════════════
+async function openStageOutput(tenderId, stageNum) {
+  document.getElementById('stage-modal-title').textContent = 'Stage ' + stageNum + ' — ' + STAGE_NAMES[stageNum] + ' (' + tenderId + ')';
+  document.getElementById('stage-output-pre').textContent = 'Loading…';
+  document.getElementById('modal-stage').classList.add('open');
+  try {
+    const r = await apiFetch('/tenders/' + encodeURIComponent(tenderId) + '/stage/' + stageNum);
+    document.getElementById('stage-output-pre').textContent = JSON.stringify(r.output || r, null, 2);
+  } catch(e) {
+    document.getElementById('stage-output-pre').textContent = 'Error: ' + e.message;
+  }
+}
+function copyStageOutput() {
+  const text = document.getElementById('stage-output-pre').textContent;
+  navigator.clipboard.writeText(text).then(() => toast('Copied to clipboard', 'success'));
+}
+
+// ═══════════════════════════════════════════════
+//  RUN PIPELINE
+// ═══════════════════════════════════════════════
+async function startPipeline() {
+  const text = document.getElementById('new-tender-text').value.trim();
+  if (text.length < 10) { toast('Tender text must be at least 10 characters', 'warning'); return; }
+  try {
+    const r = await apiFetch('/run-pipeline', {
+      method: 'POST',
+      body: JSON.stringify({
+        tender:       text,
+        vendor_id:    document.getElementById('new-vendor-id').value.trim() || null,
+        eval_method:  document.getElementById('new-eval-method').value,
+        metadata:     null,
+      })
+    });
+    toast('Pipeline queued: ' + (r.job_id || r.tender_id), 'success');
+    if (r.job_id) { openJobModal(r.job_id, r.tender_id || ''); }
+    document.getElementById('new-tender-text').value = '';
+  } catch(e) {
+    toast('Error: ' + e.message, 'error');
+  }
+}
+
+async function resumePipeline() {
+  const tid = document.getElementById('resume-tender-id').value.trim();
+  if (!tid) { toast('Enter a Tender ID', 'warning'); return; }
+  try {
+    const r = await apiFetch('/pipeline/resume', {
+      method: 'POST',
+      body: JSON.stringify({
+        tender_id:   tid,
+        start_at:    parseInt(document.getElementById('resume-start-at').value),
+        eval_method: document.getElementById('resume-eval-method').value,
+      })
+    });
+    toast('Resume queued: ' + (r.job_id || r.tender_id), 'success');
+    if (r.job_id) { openJobModal(r.job_id, tid); }
+  } catch(e) {
+    toast('Error: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  JOB MONITOR MODAL
+// ═══════════════════════════════════════════════
+let _jobPollInterval = null;
+let _jobStartTime    = null;
+let _currentJobId    = null;
+
+function openJobModal(jobId, tenderId) {
+  _currentJobId = jobId;
+  _jobStartTime = Date.now();
+  document.getElementById('job-status-text').textContent  = 'QUEUED';
+  document.getElementById('job-tender-text').textContent  = 'Tender: ' + (tenderId || '—');
+  document.getElementById('job-progress-fill').style.width = '5%';
+  document.getElementById('job-log').textContent          = 'Starting pipeline…\n';
+  document.getElementById('job-meta').textContent         = '';
+  document.getElementById('job-id-display').textContent   = 'Job: ' + jobId;
+  document.getElementById('job-spinner').style.display    = 'block';
+  document.getElementById('modal-job').classList.add('open');
+  if (_jobPollInterval) clearInterval(_jobPollInterval);
+  _jobPollInterval = setInterval(() => pollJob(jobId), 3000);
+  pollJob(jobId);
+}
+
+async function pollJob(jobId) {
+  const elapsed = document.getElementById('job-elapsed');
+  const secs = Math.floor((Date.now() - _jobStartTime) / 1000);
+  elapsed.textContent = secs + 's';
+  try {
+    const r = await apiFetch('/pipeline/jobs/' + jobId);
+    const status = r.status || 'UNKNOWN';
+    document.getElementById('job-status-text').textContent = status;
+    if (r.tender_id) document.getElementById('job-tender-text').textContent = 'Tender: ' + r.tender_id;
+    const stageProgress = (r.current_stage || 0) / 13 * 100;
+    document.getElementById('job-progress-fill').style.width = Math.max(5, Math.min(stageProgress, 95)) + '%';
+    const meta = [];
+    if (r.current_stage) meta.push('Stage ' + r.current_stage + '/13');
+    if (r.eval_method)   meta.push(r.eval_method);
+    document.getElementById('job-meta').textContent = meta.join(' · ');
+    if (r.log_lines && r.log_lines.length) {
+      document.getElementById('job-log').textContent = r.log_lines.join('\n');
+    }
+    if (status === 'COMPLETED' || status === 'FAILED') {
+      clearInterval(_jobPollInterval);
+      document.getElementById('job-progress-fill').style.width = status === 'COMPLETED' ? '100%' : '0%';
+      document.getElementById('job-spinner').style.display = 'none';
+      toast('Pipeline ' + status.toLowerCase() + ': ' + jobId, status === 'COMPLETED' ? 'success' : 'error');
+    }
+  } catch(e) {
+    document.getElementById('job-log').textContent += '\n[Poll error] ' + e.message;
+  }
+}
+
+function closeJobModal() {
+  if (_jobPollInterval) { clearInterval(_jobPollInterval); _jobPollInterval = null; }
+  closeModal('modal-job');
+}
+
+function copyJobId() {
+  if (_currentJobId) navigator.clipboard.writeText(_currentJobId).then(() => toast('Copied', 'success'));
+}
+
+async function loadActiveJobs() {
+  const el = document.getElementById('active-jobs-list');
+  el.innerHTML = '<div class="text-sm" style="padding:8px;color:var(--text-muted)">—</div>';
+  // We don't have a /pipeline/jobs list endpoint yet; show known jobs from localStorage
+  const stored = JSON.parse(localStorage.getItem('bms_jobs') || '[]');
+  if (!stored.length) {
+    el.innerHTML = '<div class="empty-state" style="padding:24px"><div class="empty-icon">⚙️</div><p>No tracked jobs this session</p></div>';
+    return;
+  }
+  el.innerHTML = stored.slice(-5).reverse().map(j =>
+    '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">' +
+    '<div><div style="font-size:12px;font-family:monospace">' + escHtml(j.job_id) + '</div>' +
+    '<div class="text-sm">' + escHtml(j.tender_id || '') + '</div></div>' +
+    '<button class="btn btn-sm" onclick="openJobModal(\'' + escHtml(j.job_id) + '\',\'' + escHtml(j.tender_id || '') + '\')">Monitor</button>' +
+    '</div>'
+  ).join('');
+}
+
+function trackJob(jobId, tenderId) {
+  const stored = JSON.parse(localStorage.getItem('bms_jobs') || '[]');
+  stored.push({ job_id: jobId, tender_id: tenderId, started_at: new Date().toISOString() });
+  if (stored.length > 20) stored.splice(0, stored.length - 20);
+  localStorage.setItem('bms_jobs', JSON.stringify(stored));
+}
+
+// ═══════════════════════════════════════════════
+//  UPLOAD FILES
+// ═══════════════════════════════════════════════
+const _files = {};
+
+function handleFileSelect(type, input) {
+  if (input.files[0]) {
+    _files[type] = input.files[0];
+    document.getElementById('up-' + type + '-name').textContent = '📎 ' + input.files[0].name;
+  }
+}
+
+// Drag & drop
+['transcript','corrigendum','company','tenderpdf'].forEach(type => {
+  const dz = document.getElementById('dz-' + type);
+  if (!dz) return;
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag-over'); });
+  dz.addEventListener('dragleave', () => dz.classList.remove('drag-over'));
+  dz.addEventListener('drop', e => {
+    e.preventDefault(); dz.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) {
+      _files[type] = e.dataTransfer.files[0];
+      document.getElementById('up-' + type + '-name').textContent = '📎 ' + _files[type].name;
+    }
+  });
+});
+
+async function uploadFile(type) {
+  const file = _files[type];
+  if (!file) { toast('Select a file first', 'warning'); return; }
+
+  const endpointMap = {
+    transcript: '/upload-transcript',
+    corrigendum: '/upload-corrigendum',
+    company: '/upload-company-profile',
+    tenderpdf: '/upload-tender',
+  };
+  const tidFieldMap = {
+    transcript: 'up-transcript-tid',
+    corrigendum: 'up-corrigendum-tid',
+    company: 'up-company-tid',
+    tenderpdf: 'up-tenderpdf-tid',
+  };
+
+  const formData = new FormData();
+  formData.append('file', file);
+  const tid = document.getElementById(tidFieldMap[type]).value.trim();
+  if (tid) formData.append('tender_id', tid);
+
+  try {
+    const r = await apiUpload(endpointMap[type], formData);
+    toast('Uploaded: ' + (r.saved_path || file.name), 'success');
+    delete _files[type];
+    document.getElementById('up-' + type + '-name').textContent = '';
+  } catch(e) {
+    toast('Upload failed: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  HITL QUEUE
+// ═══════════════════════════════════════════════
+async function loadHITL() {
+  const el = document.getElementById('hitl-queue-list');
+  el.innerHTML = '<div style="text-align:center;padding:32px;color:var(--text-muted)">Loading…</div>';
+  try {
+    const r = await apiFetch('/hitl/pending');
+    const items = r.pending || [];
+    if (!items.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>No pending approvals</p></div>';
+      document.getElementById('hitl-badge').style.display = 'none';
+      return;
+    }
+    document.getElementById('hitl-badge').textContent = items.length;
+    document.getElementById('hitl-badge').style.display = 'inline';
+    el.innerHTML = items.map(item => renderHITLItem(item)).join('');
+  } catch(e) {
+    el.innerHTML = '<div style="color:var(--danger);padding:16px">' + escHtml(e.message) + '</div>';
+  }
+}
+
+function renderHITLItem(item) {
+  const id = escHtml(item.tender_id + '_' + (item.type || '').replace(/\s+/g,'_'));
+  const taskId = escHtml(item.task_id || '');
+  return '<div class="hitl-item" id="hitl-' + id + '">' +
+    '<div class="hitl-header">' +
+    '<div>' +
+    '<div style="font-weight:700">' + escHtml(item.tender_id) + '</div>' +
+    '<div class="hitl-meta">' + escHtml(item.type || '') + (item.created_at ? ' · ' + formatDate(item.created_at) : '') + '</div>' +
+    '</div>' +
+    '<div class="hitl-actions">' +
+    '<button class="btn btn-sm" style="color:var(--success);border-color:var(--success)" onclick="hitlAction(\'' + escHtml(item.tender_id) + '\',\'' + escHtml(item.type || '') + '\',\'approve\',\'' + id + '\',\'' + taskId + '\')">✓ Approve</button>' +
+    '<button class="btn btn-sm btn-danger" onclick="hitlAction(\'' + escHtml(item.tender_id) + '\',\'' + escHtml(item.type || '') + '\',\'reject\',\'' + id + '\',\'' + taskId + '\')">✗ Reject</button>' +
+    '</div>' +
+    '</div>' +
+    (item.summary ? '<div class="text-sm" style="margin-bottom:8px">' + escHtml(item.summary) + '</div>' : '') +
+    '<input class="comment-input" type="text" id="comment-' + id + '" placeholder="Optional comment…">' +
+    '</div>';
+}
+
+async function hitlAction(tenderId, taskType, action, itemId, taskId) {
+  const comment = document.getElementById('comment-' + itemId)?.value || '';
+  const endpoint = '/hitl/' + encodeURIComponent(taskId) + '/' + action;
+  try {
+    await apiFetch(endpoint, {
+      method: 'POST',
+      body: JSON.stringify({ comment })
+    });
+    toast(action === 'approve' ? 'Approved!' : 'Rejected', action === 'approve' ? 'success' : 'warning');
+    const el = document.getElementById('hitl-' + itemId);
+    if (el) el.remove();
+    loadHITL();
+  } catch(e) {
+    toast('HITL action failed: ' + e.message, 'error');
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════════
+function renderStageBar(done) {
+  let segs = '';
+  for (let i = 1; i <= 13; i++) {
+    segs += '<div class="stage-seg ' + (i <= done ? 'done' : 'pending') + '" title="Stage ' + i + '"></div>';
+  }
+  return '<div class="stage-bar">' + segs + '</div>';
+}
+
+function formatDate(s) {
+  if (!s) return '—';
+  try {
+    const d = new Date(s);
+    return d.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }) +
+           ' ' + d.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit' });
+  } catch(e) { return s; }
+}
+
+// ═══════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════
+loadDashboard();
+</script>
+</body>
+</html>

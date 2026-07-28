@@ -1,0 +1,55 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Files excluded from the Docker build context.
+#  Keeps the image lean and prevents secrets from leaking into layers.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Virtual environments
+bid_env/
+venv/
+env/
+.venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Secrets & local config (injected at runtime via docker-compose env_file)
+.env
+
+# Runtime state — mounted as volumes, never baked into the image
+outputs/
+chroma_db/
+data/*.db
+data/*.sqlite*
+logs/
+uploads/
+
+# Tender input PDFs
+input/
+
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Test suite (not needed at runtime)
+tests/
+pytest.ini
+
+# Dev scripts
+scripts/
+*.ps1
+*.sh
+
+# Docs
+*.md
+!README.md

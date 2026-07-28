@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Evaluation Report - {{ tender_id }}</title>
+    <style>
+        @page {
+            size: A4;
+            margin: 2cm;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            margin: 0;
+            padding: 0;
+        }
+        .header {
+            text-align: center;
+            border-bottom: 2px solid #2c3e50;
+            margin-bottom: 30px;
+            padding-bottom: 10px;
+        }
+        .header h1 {
+            margin: 0;
+            color: #2c3e50;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .header p {
+            margin: 5px 0;
+            font-weight: bold;
+            color: #7f8c8d;
+        }
+        .section {
+            margin-bottom: 30px;
+            page-break-inside: avoid;
+        }
+        .section-title {
+            background-color: #f2f2f2;
+            padding: 10px;
+            border-left: 5px solid #2980b9;
+            font-weight: bold;
+            font-size: 1.2em;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+        }
+        .summary-box {
+            display: flex;
+            justify-content: space-between;
+            background-color: #ecf0f1;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .summary-item {
+            text-align: center;
+            flex: 1;
+        }
+        .summary-item .label {
+            display: block;
+            font-size: 0.9em;
+            color: #7f8c8d;
+            margin-bottom: 5px;
+        }
+        .summary-item .value {
+            display: block;
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .score-a { color: #27ae60; }
+        .score-b { color: #f39c12; }
+        .score-c { color: #d35400; }
+        .score-f { color: #c0392b; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+        table th, table td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        table th {
+            background-color: #2980b9;
+            color: white;
+            font-weight: bold;
+        }
+        table tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        .status-badge {
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+        .status-eligible { background-color: #d4edda; color: #155724; }
+        .status-not-eligible { background-color: #f8d7da; color: #721c24; }
+        .status-award { background-color: #28a745; color: #fff; }
+        .status-reject { background-color: #dc3545; color: #fff; }
+
+        .narrative {
+            background-color: #fff9db;
+            padding: 20px;
+            border-left: 5px solid #f1c40f;
+            font-style: italic;
+            margin-bottom: 20px;
+        }
+        .footer {
+            margin-top: 50px;
+            text-align: center;
+            font-size: 0.8em;
+            color: #95a5a6;
+            border-top: 1px solid #ddd;
+            padding-top: 10px;
+        }
+        .signature-section {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 60px;
+        }
+        .signature-box {
+            width: 45%;
+            text-align: center;
+            border-top: 1px solid #333;
+            padding-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Evaluation Report</h1>
+        <p><strong>Tender ID:</strong> {{ tender_id }}</p>
+        <p><strong>Generated On:</strong> {{ generated_at }}</p>
+    </div>
+
+    <div class="section">
+        <div class="section-title">1. Executive Summary</div>
+        <div class="summary-box">
+            <div class="summary-item">
+                <span class="label">Final QCBS Score</span>
+                <span class="value score-a">{{ final_qcbs_score }}/100</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Technical Grade</span>
+                <span class="value">{{ grade }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Status</span>
+                <span class="value status-badge status-eligible">{{ eligibility_status }}</span>
+            </div>
+            <div class="summary-item">
+                <span class="label">Decision</span>
+                <span class="value status-badge status-{{ award_decision|lower }}">{{ award_decision }}</span>
+            </div>
+        </div>
+        <p><strong>Tender Title:</strong> {{ tender_title }}</p>
+        <p><strong>Evaluation Methodology:</strong> {{ evaluation_method }} ({{ technical_weight }}% Quality : {{ financial_weight }}% Price)</p>
+    </div>
+
+    <div class="section">
+        <div class="section-title">2. Evaluation Justification</div>
+        <div class="narrative">
+            {{ award_narrative }}
+        </div>
+        {% if conditions %}
+        <p><strong>Conditions of Award:</strong></p>
+        <ul>
+            {% for cond in conditions %}
+            <li>{{ cond }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+
+    <div class="section">
+        <div class="section-title">3. Technical Scoring Breakdown</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Dimension</th>
+                    <th>Max Points</th>
+                    <th>Awarded Points</th>
+                    <th>Weight ({{ technical_weight }}%)</th>
+                    <th>Weighted Score</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for dim in technical_dimensions %}
+                <tr>
+                    <td>{{ dim.name }}</td>
+                    <td>{{ dim.max_score }}</td>
+                    <td>{{ dim.awarded_score }}</td>
+                    <td>-</td>
+                    <td>-</td>
+                </tr>
+                {% endfor %}
+                <tr style="font-weight: bold; background-color: #eee;">
+                    <td>TOTAL TECHNICAL SCORE</td>
+                    <td>100</td>
+                    <td>{{ quality_score }}</td>
+                    <td>x {{ quality_weight_factor }}</td>
+                    <td>{{ quality_contribution }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <div class="section-title">4. Financial Evaluation</div>
+        <p><strong>Bid Amount:</strong> Rs. {{ total_bid_cr }} Crores</p>
+        <p><strong>Budget Ceiling:</strong> Rs. {{ budget_ceiling_cr }} Crores</p>
+        <p><strong>Budget Utilization:</strong> {{ budget_utilization_pct }}%</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Category</th>
+                    <th>Bid Amount (INR)</th>
+                    <th>% of Total Bid</th>
+                    <th>Market Rating</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in price_matrix %}
+                <tr>
+                    <td>{{ item.category }}</td>
+                    <td>{{ item.bid_amount_inr|number_format }}</td>
+                    <td>{{ item.pct_of_total_bid }}%</td>
+                    <td>{{ item.verdict }}</td>
+                </tr>
+                {% endfor %}
+                <tr style="font-weight: bold; background-color: #eee;">
+                    <td>FINANCIAL SCORE</td>
+                    <td>-</td>
+                    <td>100.0/100</td>
+                    <td>x {{ financial_weight_factor }}</td>
+                    <td>{{ financial_contribution }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="section">
+        <div class="section-title">5. Guardrails & Reflection</div>
+        <p>Status: <strong>{{ "CLEAN ✅" if is_clean else "ISSUES DETECTED ❌" }}</strong></p>
+        {% if failed_rules %}
+        <table>
+            <thead>
+                <tr>
+                    <th>Rule ID</th>
+                    <th>Check</th>
+                    <th>Severity</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for rule in failed_rules %}
+                <tr>
+                    <td>{{ rule.rule_id }}</td>
+                    <td>{{ rule.name }}</td>
+                    <td>{{ rule.severity }}</td>
+                    <td>❌</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p>All safety guardrails and logic checks PASSED.</p>
+        {% endif %}
+    </div>
+
+    <div class="section">
+        <div class="section-title">6. Next Steps</div>
+        <ul>
+            {% for step in next_steps %}
+            <li>{{ step }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+
+    <div class="section">
+        <div class="section-title">7. Audit Trail (HITL Decisions)</div>
+        <table>
+            <thead>
+                <tr>
+                    <th>Workflow Stage</th>
+                    <th>Approved By</th>
+                    <th>Approved At</th>
+                    <th>Reviewer Notes</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in audit_trail %}
+                <tr>
+                    <td>{{ log.stage }}</td>
+                    <td>{{ log.approved_by }}</td>
+                    <td>{{ log.approved_at }}</td>
+                    <td>{{ log.notes }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="signature-section">
+        <div class="signature-box">
+            Evaluated By: {{ agent_name }}<br>
+            (Automated System)
+        </div>
+        <div class="signature-box">
+            Approved By: {{ hitl_reviewer }}<br>
+            (Human Reviewer)
+        </div>
+    </div>
+
+    <div class="footer">
+        OOUMPH BMS - Automated Bid Evaluation System | CONFIDENTIAL
+    </div>
+</body>
+</html>

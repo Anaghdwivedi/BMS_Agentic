@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c \"import httpx; import numpy; import pyaudio; import colorama; import dotenv; from google import genai; print\\('All deps OK'\\)\")",
+      "Bash(pip install:*)",
+      "Bash(pipwin install:*)",
+      "Bash(python:*)",
+      "WebSearch",
+      "Bash(pip download:*)",
+      "Read(//tmp/**)",
+      "Bash(set PYTHONUTF8=1)",
+      "Bash(PYTHONUTF8=1 pip install:*)",
+      "Bash(\"/c/Users/sarth/OneDrive/Desktop/calling_agent/.venv/Scripts/python.exe\" --version)",
+      "Bash(PYTHONUTF8=1 /c/Users/sarth/OneDrive/Desktop/calling_agent/.venv/Scripts/pip.exe install:*)",
+      "Bash(/c/Users/sarth/OneDrive/Desktop/calling_agent/.venv/Scripts/pip.exe install:*)"
+    ]
+  }
+}

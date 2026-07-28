@@ -1,0 +1,1351 @@
+================================================================================
+      BID MANAGEMENT AUTOMATION SYSTEM (BMS) — PROJECT DOCUMENTATION
+================================================================================
+  Version  : 2.0.0
+  Prepared : 2026-07-23
+  Author   : Ooumph AI Engineering Team
+  Contact  : ooumph.ai@ooumph.com
+================================================================================
+
+
+TABLE OF CONTENTS
+-----------------
+  1.  Project Overview
+  2.  Business Purpose & Use Case
+  3.  System Architecture
+  4.  Technology Stack & Dependencies
+  5.  System Requirements
+  6.  Project Folder Structure
+  7.  Configuration & Environment Variables
+  8.  Authentication & Role-Based Access Control (RBAC)
+  9.  Database Schema
+  10. API Endpoints Reference
+  11. 13-Stage Pipeline — End-to-End Workflow
+  12. Human-in-the-Loop (HITL) Gates
+  13. LLM Provider Chain & Fallback Logic
+  14. RAG System (ChromaDB Vector Store)
+  15. Frontend Dashboard
+  16. Logging System
+  17. How to Run the Server
+  18. Testing
+  19. File Upload System
+  20. Sample Pipeline Run Results
+  21. Known Limitations & Current Status
+  22. Security Notes & Production Checklist
+
+
+================================================================================
+1. PROJECT OVERVIEW
+================================================================================
+
+The Bid Management Automation System (BMS) is an AI-powered backend platform
+that automates the end-to-end process of analysing government/enterprise tenders,
+preparing bid documents, evaluating vendor eligibility, and generating a final
+award decision report.
+
+The system replaces a manual, multi-day process with a fully automated 13-stage
+pipeline that:
+
+  - Extracts and understands complex tender documents (PDF or text)
+  - Generates gap analysis and pre-bid clarification questions
+  - Incorporates meeting transcripts and corrigendum amendments
+  - Drafts technical and price qualification bid packages
+  - Validates eligibility against tender criteria
+  - Scores bids using QCBS (Quality and Cost Based Selection) methodology
+  - Produces a final graded decision report
+
+The system exposes a RESTful API (FastAPI) with a built-in single-page web
+dashboard, JWT-based user authentication, and role-based access control.
+
+
+================================================================================
+2. BUSINESS PURPOSE & USE CASE
+================================================================================
+
+TARGET USERS
+  - Bid Managers and Procurement Officers at Ooumph AI or client companies
+  - Analysts evaluating government IT tenders (e.g., NIC, NeSDA, MeitY)
+  - HITL Reviewers who approve AI-generated analysis before submission
+
+WHAT PROBLEM IT SOLVES
+  Manually processing a government tender document (often 200+ pages) requires
+  3–7 days of analyst time per tender for gap analysis, document drafting,
+  eligibility verification, and scoring. BMS reduces this to a fully automated
+  pipeline that runs in ~7–15 minutes per tender, with optional human review
+  gates at each critical decision point.
+
+EVALUATION METHODOLOGY
+  The system uses QCBS (Quality and Cost Based Selection), which is the
+  standard evaluation method used in World Bank-funded and many government
+  procurement processes:
+
+    Final QCBS Score = (Quality Score × 70%) + (Financial Score × 30%)
+
+  Grades:
+    A  →  Score 90–100  (Highly Competitive)
+    B  →  Score 75–89   (Competitive)
+    C  →  Score 60–74   (Marginally Competitive)
+    D  →  Score below 60 (Not Competitive)
+
+  Decisions:
+    AWARD        →  Eligible + QCBS Score ≥ threshold + guardrails clean
+    CONDITIONAL  →  Minor issues; conditionally recommend
+    REJECT       →  Ineligible or score too low
+    NOT_ELIGIBLE →  Failed mandatory eligibility criteria
+
+
+================================================================================
+3. SYSTEM ARCHITECTURE
+================================================================================
+
+HIGH-LEVEL ARCHITECTURE
+  ┌─────────────────────────────────────────────────────────┐
+  │                     CLIENT LAYER                        │
+  │   Web Browser (Dashboard SPA)  /  REST API Consumers   │
+  └─────────────────────────┬───────────────────────────────┘
+                            │ HTTP (JSON + JWT Bearer Token)
+  ┌─────────────────────────▼───────────────────────────────┐
+  │                   FASTAPI SERVER (Uvicorn)               │
+  │   app/api/routes.py        →  Business API Routes       │
+  │   app/api/auth_routes.py   →  Auth + User Management    │
+  │   app/api/server.py        →  App Factory + Middleware   │
+  └──────┬─────────────────────────────┬────────────────────┘
+         │                             │
+  ┌──────▼──────────┐        ┌─────────▼────────────────────┐
+  │  PIPELINE ENGINE │        │    SUPPORT SERVICES          │
+  │  main_workflow  │        │  LLM Service (Claude/Groq)   │
+  │  stage_1 to     │        │  Document Agent (PDF parse)  │
+  │  stage_13       │        │  RAG / ChromaDB Vector Store │
+  └──────┬──────────┘        │  Auth (JWT + PBKDF2)         │
+         │                   └──────────────────────────────┘
+  ┌──────▼──────────────────────────────────────────────────┐
+  │                    DATA LAYER                            │
+  │   SQLite (WAL mode)  →  data/bid_automation.db          │
+  │   JSON outputs       →  outputs/{tender_id}/            │
+  │   Logs               →  logs/bms.log                    │
+  │   ChromaDB           →  chroma_db/ (optional RAG)       │
+  └─────────────────────────────────────────────────────────┘
+
+PIPELINE EXECUTION MODEL
+  - Pipeline runs in a BACKGROUND THREAD (non-blocking API)
+  - API immediately returns a job_id when pipeline is started
+  - Client polls GET /pipeline/jobs/{job_id} to check status
+  - Each stage writes results to SQLite and to outputs/{tender_id}/
+  - Pipeline can be RESUMED from any stage using the resume endpoint
+  - HITL gates pause execution until an analyst approves/rejects via API
+
+
+================================================================================
+4. TECHNOLOGY STACK & DEPENDENCIES
+================================================================================
+
+CATEGORY              PACKAGE                    VERSION
+---------------------------------------------------------------------------
+Web Framework         FastAPI                     0.115.0
+ASGI Server           Uvicorn                     0.30.6
+Request Validation    Pydantic + pydantic-settings 2.9.2 / 2.5.2
+Template Engine       (Jinja2 bypassed on Py3.14; uses pathlib string replace)
+Environment Config    python-dotenv               1.0.1
+File Uploads          python-multipart            0.0.12
+HTTP Client           httpx                       0.27.2
+
+LLM SDKs              anthropic                   0.118.0 (Claude — PRIMARY)
+                      groq                        0.11.0  (Llama 3.3 — FALLBACK 1)
+                      openai                      1.47.0  (GPT — FALLBACK 2)
+
+PDF Parsing           PyMuPDF (fitz)              1.25.0
+OCR Fallback          pytesseract + Pillow        0.3.13 / 10.4.0
+
+Vector Store (RAG)    chromadb                    1.5.5
+
+Agentic Framework     langgraph                   1.1.3
+                      langchain-anthropic          1.4.0
+                      langchain-core              1.2.23
+
+Database              SQLite3 (stdlib, WAL mode)
+Optional DB           psycopg2-binary             2.9.9  (PostgreSQL migration path)
+
+Data Processing       pandas                      2.2.3
+                      numpy                       2.1.1
+
+Email                 sendgrid                    6.11.0
+
+Testing               pytest + pytest-asyncio     8.3.3 / 0.24.0
+
+CLI Display           tabulate                    0.9.0
+
+Python Version        3.10–3.12 recommended
+                      3.14.6 in use (Windows 11) — requires Jinja2 workaround
+
+Operating System      Windows 11 Home (current deployment)
+                      Compatible with Linux/macOS for production
+
+
+================================================================================
+5. SYSTEM REQUIREMENTS
+================================================================================
+
+MINIMUM REQUIREMENTS
+  - Python 3.10 or newer (3.12 recommended for full compatibility)
+  - 4 GB RAM (8 GB recommended for large tenders)
+  - 2 GB free disk space (ChromaDB + SQLite + outputs)
+  - Internet connection (for LLM API calls to Anthropic/Groq/OpenAI)
+  - At least ONE valid LLM API key (Anthropic Claude recommended)
+
+API KEYS REQUIRED
+  - ANTHROPIC_API_KEY   — Claude (primary LLM)
+  - GROQ_API_KEY        — Groq Llama 3.3 (fallback LLM)
+  - OPENAI_API_KEY      — OpenAI GPT (second fallback)
+  - FIREFLIES_API_KEY   — For automated meeting transcript fetch (optional)
+  - SENDGRID_API_KEY    — For email dispatch of queries (optional)
+
+OPTIONAL SERVICES
+  - ChromaDB            — Enables RAG features; pipeline continues without it
+  - MinIO / AWS S3      — Cloud file storage (local filesystem used by default)
+
+
+================================================================================
+6. PROJECT FOLDER STRUCTURE
+================================================================================
+
+ooumphbms/
+├── run_api.py                      # Server entry point (run this to start)
+├── requirements.txt                # All Python dependencies
+├── .env                            # Environment variables (API keys, settings)
+├── .gitignore                      # Excludes .env, chroma_db, data/, logs/
+│
+├── app/
+│   ├── api/
+│   │   ├── server.py               # FastAPI app factory, CORS, startup hooks
+│   │   ├── routes.py               # All business API routes (pipeline, uploads, HITL)
+│   │   └── auth_routes.py          # Auth + user management routes
+│   │
+│   ├── core/
+│   │   ├── config.py               # Settings class (loads from .env)
+│   │   ├── constants.py            # Stage names, HITL types, status codes
+│   │   ├── database.py             # SQLite singleton (WAL mode, all DB methods)
+│   │   ├── auth.py                 # JWT, PBKDF2 hashing, RBAC roles
+│   │   └── logger.py               # Structured logger (stdout + rotating file)
+│   │
+│   ├── models/
+│   │   ├── request_models.py       # Pydantic input models (PipelineRequest, etc.)
+│   │   └── response_models.py      # Pydantic output models (GapItem, QueryItem, etc.)
+│   │
+│   ├── workflows/
+│   │   ├── main_workflow.py        # Pipeline orchestrator (calls all 13 stages)
+│   │   ├── stage_1_tender.py       # Tender Understanding
+│   │   ├── stage_2_query.py        # Pre-Bid Query Generation
+│   │   ├── stage_3_meeting.py      # Pre-Bid Meeting Processing
+│   │   ├── stage_4_post_query.py   # Post-Meeting Query Refinement
+│   │   ├── stage_5_corrigendum.py  # Corrigendum / Amendment Tracking
+│   │   ├── stage_6_planning.py     # Bid Preparation Planning
+│   │   ├── stage_7_submission.py   # Bid Document Drafting
+│   │   ├── stage_8_validation.py   # Eligibility Validation
+│   │   ├── stage_9_scoring.py      # Technical Evaluation (QCBS Quality)
+│   │   ├── stage_10_financial.py   # Financial Evaluation (QCBS Price)
+│   │   ├── stage_11_decision.py    # Decision Engine (Final Award Decision)
+│   │   ├── stage_12_reflection.py  # Reflection & Guardrails (Rule Engine)
+│   │   └── stage_13_report.py      # Final Report Generation
+│   │
+│   ├── agents/
+│   │   ├── document_agent.py       # Stage 1: PDF/text extraction via LLM
+│   │   ├── query_agent.py          # Stage 2: Gap analysis + query generation
+│   │   ├── meeting_agent.py        # Stage 3: Meeting transcript analysis
+│   │   ├── post_query_agent.py     # Stage 4: Query refinement
+│   │   ├── corrigendum_agent.py    # Stage 5: Corrigendum diff analysis
+│   │   ├── planner_agent.py        # Stage 6: Bid planning
+│   │   ├── bid_preparation_agent.py # Stage 7: TQ/PQ document drafting
+│   │   ├── validation_agent.py     # Stage 8: Eligibility rule engine
+│   │   ├── scoring_agent.py        # Stage 9: QCBS quality scoring
+│   │   ├── finance_agent.py        # Stage 10: Financial/BOQ analysis
+│   │   ├── decision_agent.py       # Stage 11: Final decision logic
+│   │   ├── reflection_agent.py     # Stage 12: Guardrail validation
+│   │   ├── report_agent.py         # Stage 13: Final report compilation
+│   │   └── company_agent.py        # Phase 1.5: Company profile extraction
+│   │
+│   ├── services/
+│   │   ├── llm_service.py          # Unified LLM wrapper (Claude/Groq/OpenAI)
+│   │   └── corrigendum_drafter.py  # Auto-generates corrigendum from meeting notes
+│   │
+│   ├── rag/
+│   │   └── vector_store.py         # ChromaDB vector store wrapper
+│   │
+│   ├── cli/
+│   │   └── display.py              # Rich terminal display (banners, summaries)
+│   │
+│   └── templates/
+│       └── index.html              # Frontend SPA (served at GET /dashboard)
+│
+├── data/
+│   └── bid_automation.db           # SQLite database (auto-created on first run)
+│
+├── outputs/
+│   └── {tender_id}/                # Per-tender JSON outputs and final reports
+│       ├── stage_1_extracted.json
+│       ├── stage_2_queries.json
+│       ├── stage_3_meeting.json
+│       ├── stage_6_bid_plan.json
+│       ├── stage_7_tq_package.json
+│       ├── stage_7_pq_package.json
+│       ├── stage_7_submission_receipt.json
+│       ├── stage_8_eligibility_report.json
+│       ├── stage_9_technical_score.json
+│       ├── stage_10_financial_score.json
+│       ├── stage_11_decision_report.json
+│       ├── stage_12_validation_report.json
+│       └── final_report/           # Stage 13 HTML/PDF report
+│
+├── logs/
+│   └── bms.log                     # Rotating log file (10 MB × 5 files)
+│
+├── chroma_db/                      # ChromaDB vector store (optional RAG)
+│
+├── input/                          # Uploaded files temp directory
+│   ├── tender/
+│   ├── transcripts/
+│   ├── corrigendum/
+│   ├── company_profiles/
+│   └── corrigendum/                # Auto-generated corrigenda
+│
+└── tests/                          # pytest test suite (47 tests)
+
+
+================================================================================
+7. CONFIGURATION & ENVIRONMENT VARIABLES
+================================================================================
+
+All configuration is loaded from the .env file in the project root.
+The server reads this file at startup via pydantic-settings.
+
+FILE LOCATION: ooumphbms/.env
+
+VARIABLE                DEFAULT / CURRENT           DESCRIPTION
+---------------------------------------------------------------------------
+APP SETTINGS
+APP_NAME                "Bid Management..."         Application name shown in UI
+APP_VERSION             2.0.0                       Version tag
+DEBUG                   True                        Enables /docs Swagger UI
+HOST                    0.0.0.0                     Bind address
+PORT                    8000                        HTTP port
+
+LLM PROVIDER
+LLM_PROVIDER            claude                      Primary LLM (claude/groq/openai)
+ANTHROPIC_API_KEY       (set in .env)               Anthropic Claude API key
+GROQ_API_KEY            (set in .env)               Groq API key (fallback LLM 1)
+OPENAI_API_KEY          (set in .env)               OpenAI API key (fallback LLM 2)
+GROQ_MODEL              llama-3.3-70b-versatile     Groq model name
+MAX_TOKENS              2000                        Max tokens per LLM call
+LLM_REQUEST_TIMEOUT     60                          Seconds before LLM timeout
+LLM_MAX_WORKERS         3                           Parallel LLM chunk threads
+LLM_CACHE_ENABLED       True                        In-memory LRU cache (200 entries)
+
+DOCUMENT PROCESSING
+CHUNK_SIZE              15000                       Characters per text chunk
+CHUNK_OVERLAP           2000                        Overlap between chunks
+
+MEETING & EMAIL
+FIREFLIES_API_KEY       (set in .env)               Fireflies meeting transcript API
+DEFAULT_MEETING_URL     (set in .env)               Default Google Meet URL for Stage 3
+SENDGRID_API_KEY        (set in .env)               SendGrid email API key
+DEFAULT_FROM_EMAIL      praveen.agrawal@ooumph.com  Sender email for queries
+DEFAULT_TO_EMAIL        praveen.agrawal@ooumph.com  Recipient email for queries
+
+AUTHENTICATION
+JWT_SECRET_KEY          bms-dev-secret-...          MUST be changed in production
+JWT_EXPIRE_MINUTES      480                         Token valid for 8 hours
+DEFAULT_ADMIN_USER      admin                       Auto-created admin username
+DEFAULT_ADMIN_PASS      admin1234                   Auto-created admin password
+
+DATABASE
+DATABASE_URL            (empty = use SQLite)        PostgreSQL DSN if migrating
+STORAGE_BACKEND         local                       local / minio / aws
+
+NOTE: .env is listed in .gitignore and is NEVER committed to version control.
+      All API keys must be treated as secrets and rotated periodically.
+
+
+================================================================================
+8. AUTHENTICATION & ROLE-BASED ACCESS CONTROL (RBAC)
+================================================================================
+
+AUTHENTICATION METHOD
+  JWT (JSON Web Tokens), HS256 algorithm
+  - Tokens are issued via POST /auth/login
+  - All protected endpoints require: Authorization: Bearer <token>
+  - Default token expiry: 8 hours
+  - Password hashing: PBKDF2-HMAC-SHA256, 260,000 iterations, 32-byte salt
+
+DEFAULT ADMIN ACCOUNT (auto-created at server startup)
+  Username : admin
+  Password : admin1234
+  Role     : admin
+
+  IMPORTANT: Change this password immediately in any non-development environment.
+
+ROLE HIERARCHY
+  Role        Level   Permissions
+  -------------------------------------------------------------------
+  viewer      0       Read-only access to tenders, pipeline status
+  reviewer    1       viewer + approve/reject HITL tasks
+  analyst     2       reviewer + run pipeline, upload files, process docs
+  admin       3       analyst + user management (create/list/role/deactivate)
+
+HOW TO GET AN API TOKEN
+  curl -X POST http://localhost:8000/auth/login \
+       -H "Content-Type: application/json" \
+       -d '{"username": "admin", "password": "admin1234"}'
+
+  Response:
+  {
+    "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "token_type": "bearer",
+    "expires_in": 28800,
+    "user": { "username": "admin", "role": "admin" }
+  }
+
+  Use the token in all subsequent requests:
+  -H "Authorization: Bearer eyJhbGci..."
+
+USER MANAGEMENT (admin only)
+  Create user:   POST  /auth/users      {"username":..., "password":..., "role":...}
+  List users:    GET   /auth/users
+  Change role:   PATCH /auth/users/{id}/role      {"role": "analyst"}
+  Deactivate:    PATCH /auth/users/{id}/deactivate
+
+
+================================================================================
+9. DATABASE SCHEMA
+================================================================================
+
+Database file: data/bid_automation.db (SQLite, WAL mode)
+Auto-created on first server start. Thread-safe via singleton + threading.Lock.
+
+TABLE               KEY COLUMNS
+---------------------------------------------------------------------------
+stage1_outputs      tender_id PK, summary_json, created_at
+stage2_outputs      tender_id PK, output_json, created_at
+stage3_outputs      tender_id PK, output_json, created_at
+stage4_outputs      tender_id PK, output_json, created_at
+stage5_outputs      tender_id PK, changes_json, updated_summary_json,
+                    hitl_approved_at, hitl_approved_by, created_at
+corrigendum_approvals tender_id PK, is_approved, reviewer_id, updated_at
+stage6_outputs      tender_id PK, plan_json, hitl_approved_at, hitl_approved_by, created_at
+stage7_outputs      tender_id PK, tq_json, pq_json, receipt_json,
+                    submitted_at, hitl_approved_at, hitl_approved_by, created_at
+stage8_outputs      tender_id PK, report_json, eligibility_status,
+                    eligibility_score INT, hitl_approved_at, hitl_approved_by, created_at
+stage9_outputs      tender_id PK, score_json, quality_score REAL,
+                    qcbs_quality_contribution REAL, grade,
+                    hitl_approved_at, hitl_approved_by, created_at
+stage10_outputs     tender_id PK, score_json, financial_score REAL,
+                    qcbs_financial_contribution REAL, total_bid_value_inr REAL,
+                    budget_utilization_pct REAL,
+                    hitl_approved_at, hitl_approved_by, created_at
+stage11_outputs     tender_id PK, report_json, final_qcbs_score REAL,
+                    evaluation_method, award_decision, decision_confidence,
+                    hitl_approved_at, hitl_approved_by, created_at
+stage12_outputs     tender_id PK, report_json, total_rules INT, passed_rules INT,
+                    failed_rules INT, is_clean BOOL,
+                    hitl_approved_at, hitl_approved_by, created_at
+stage13_outputs     tender_id PK, report_path, summary_json,
+                    generated_at, hitl_approved_at, hitl_approved_by
+users               id TEXT PK, username TEXT UNIQUE, email TEXT UNIQUE,
+                    hashed_password, role (default 'viewer'),
+                    is_active INT (default 1), created_at
+
+INDEXES
+  idx_users_username       — unique index on users.username
+  idx_stage1_created       — on stage1_outputs.created_at
+  idx_stage11_decision     — on stage11_outputs.award_decision
+
+
+================================================================================
+10. API ENDPOINTS REFERENCE
+================================================================================
+
+BASE URL: http://localhost:8000
+SWAGGER DOCS (when DEBUG=True): http://localhost:8000/docs
+
+---------------------------------------------------------------------------
+PUBLIC ENDPOINTS (no authentication required)
+---------------------------------------------------------------------------
+
+GET  /                         Root health check
+                               Returns: status, app name, version, active_phase
+
+GET  /health                   Detailed health check
+                               Returns: database status, chromadb availability
+
+GET  /metrics                  Operational metrics
+                               Returns: tender count, active jobs, HITL queue length,
+                                        LLM cache hit/miss stats
+
+GET  /dashboard                Frontend web UI (single-page application)
+                               Opens the management dashboard in the browser
+
+GET  /pipeline/stages          Lists all 13 stages with descriptions
+                               Query: ?tender_id= (optional — shows completion status)
+
+GET  /pipeline/runs            Lists last 20 pipeline runs
+
+GET  /pipeline/runs/{pid}      Gets single pipeline run detail
+
+GET  /pipeline/jobs/{job_id}   Polls background job status (use to track progress)
+                               Returns: status, current_stage, tender_id, message
+
+GET  /hitl/pending             Lists all HITL tasks currently waiting for review
+                               Returns: list of tasks with tender_id, task_id, type
+
+GET  /tenders                  Lists all tenders (newest first)
+                               Query: ?limit= (default 50, max 200)
+                               Returns: tender_id, stages_done count, latest_stage
+
+GET  /tenders/{tender_id}      Full tender detail: Stage 1 summary + all stage statuses
+
+GET  /tenders/{tender_id}/stage/{stage_num}
+                               Returns stored JSON output for a specific stage (1–13)
+
+---------------------------------------------------------------------------
+AUTHENTICATED ENDPOINTS — ANALYST role minimum required
+---------------------------------------------------------------------------
+
+POST /process-document         Process tender via text input through Stage 1
+     Body: { "tender": "<raw text>" }
+     Returns: extracted tender summary JSON
+
+POST /upload-tender            Upload a tender PDF (max 10 MB)
+     Body: multipart form — file field: "file"
+     Returns: tender_id, extracted summary
+
+POST /upload-transcript        Upload a meeting transcript (.txt or .pdf)
+     Body: multipart form — file field: "file"
+     Returns: saved_path for use in Stage 3
+
+POST /upload-corrigendum       Upload a corrigendum/amendment PDF
+     Body: multipart form — file field: "file"
+     Returns: saved_path for use in Stage 5
+
+POST /upload-company-profile   Upload a company profile PDF
+     Body: multipart form — file field: "file"
+     Returns: saved_path for use in Stage 2 gap analysis
+
+POST /run-pipeline             Start the full 13-stage pipeline (non-blocking)
+     Body: {
+       "tender": "<raw text>",         (required if no file_path)
+       "vendor_id": "...",             (optional)
+       "eval_method": "QCBS",          (optional, default QCBS)
+       "metadata": {}                  (optional)
+     }
+     Returns: { "job_id": "job_xxx", "status": "RUNNING" }
+     → Poll GET /pipeline/jobs/{job_id} to track progress
+
+POST /pipeline/resume          Resume pipeline from a specific stage
+     Body: {
+       "tender_id": "<existing ID>",
+       "start_at": 6,                  (stage number to resume from, 1–13)
+       "eval_method": "QCBS"
+     }
+     Returns: { "job_id": "job_xxx" }
+
+---------------------------------------------------------------------------
+AUTHENTICATED ENDPOINTS — REVIEWER role minimum required
+---------------------------------------------------------------------------
+
+POST /hitl/{task_id}/approve   Approve a pending HITL task
+     Body: { "comment": "Looks good" }   (optional)
+     Returns: { "status": "approved", "task_id": "..." }
+
+POST /hitl/{task_id}/reject    Reject a pending HITL task
+     Body: { "comment": "Please revise..." }   (optional)
+     Returns: { "status": "rejected", "task_id": "..." }
+
+---------------------------------------------------------------------------
+AUTH ENDPOINTS
+---------------------------------------------------------------------------
+
+POST /auth/login               Get JWT token
+     Body: { "username": "admin", "password": "admin1234" }
+     Returns: { "access_token": "...", "token_type": "bearer", "expires_in": 28800 }
+
+GET  /auth/me                  Get current user profile (any authenticated user)
+
+POST /auth/users               Create new user (ADMIN only)
+     Body: { "username": "...", "password": "...", "email": "...", "role": "analyst" }
+
+GET  /auth/users               List all users (ADMIN only)
+
+PATCH /auth/users/{id}/role    Change a user's role (ADMIN only)
+      Body: { "role": "reviewer" }
+
+PATCH /auth/users/{id}/deactivate   Deactivate a user (ADMIN only)
+
+
+================================================================================
+11. 13-STAGE PIPELINE — END-TO-END WORKFLOW
+================================================================================
+
+The pipeline is orchestrated by app/workflows/main_workflow.py.
+Each stage is idempotent — if the stage already ran for a given tender_id,
+the pipeline loads the result from SQLite and skips re-processing.
+
+STAGE NUMBERING AND NAMES
+  Stage 1  : tender_understanding
+  Stage 2  : initial_pre_bid_query_generation
+  Stage 3  : pre_bid_meeting                   [OPTIONAL — requires transcript]
+  Stage 4  : post_meeting_query_refinement      [OPTIONAL — only if Stage 3 ran]
+  Stage 5  : corrigendum_tracking               [OPTIONAL — requires corrigendum PDF]
+  Stage 6  : bid_preparation_planning
+  Stage 7  : bid_document_drafting
+  Stage 8  : eligibility_validation
+  Stage 9  : technical_evaluation
+  Stage 10 : financial_evaluation
+  Stage 11 : decision_engine
+  Stage 12 : reflection_and_guardrails
+  Stage 13 : final_output_and_reporting
+
+---------------------------------------------------------------------------
+STAGE 1 — TENDER UNDERSTANDING
+---------------------------------------------------------------------------
+Agent    : DocumentAgent
+Input    : PDF file (uploaded via /upload-tender) OR raw tender text
+Process  :
+  1. PDF extraction via PyMuPDF (with OCR fallback via pytesseract)
+  2. Text cleaning and normalisation
+  3. Chunking (15,000 chars per chunk, 2,000 char overlap)
+  4. Parallel LLM calls (up to 3 threads) to extract structured fields
+  5. Chunk results merged and deduplicated
+  6. Guardrail validation on output
+
+Output JSON Shape:
+  {
+    "title": "...",
+    "scope_of_work": "...",
+    "eligibility_criteria": [...],
+    "technical_requirements": [...],
+    "timeline": { "submission_deadline": "..." },
+    "budget": { "estimated_value": "..." },
+    "special_conditions": [...]
+  }
+
+HITL Gate : VALIDATE_SUMMARY — analyst must confirm extracted summary
+Stored In : stage1_outputs table + outputs/{tid}/stage_1_extracted.json
+
+---------------------------------------------------------------------------
+STAGE 2 — INITIAL PRE-BID QUERY GENERATION
+---------------------------------------------------------------------------
+Agent    : QueryAgent
+Input    : Stage 1 extracted tender + company profile (if uploaded)
+Process  :
+  1. Gap analysis: compares tender requirements vs. company capabilities
+  2. Identifies gaps by category: eligibility, technical, financial, document
+  3. Assigns severity: HIGH / MEDIUM / LOW
+  4. Generates structured clarification questions for each gap
+  5. Queries prioritised: MUST_ASK / GOOD_TO_ASK / OPTIONAL
+
+Output JSON Shape:
+  {
+    "company_name": "...",
+    "risk_level": "HIGH",
+    "gaps_identified": [
+      { "gap_type": "turnover_gap", "tender_requires": "50 Cr",
+        "company_has": "unknown", "severity": "HIGH" }
+    ],
+    "queries_generated": [
+      { "question": "...", "category": "Eligibility",
+        "gap_addressed": "turnover_gap", "priority": "MUST_ASK" }
+    ],
+    "total_queries": 8
+  }
+
+HITL Gate : EMAIL_APPROVAL — queries must be approved before being dispatched
+Stored In : stage2_outputs table + outputs/{tid}/stage_2_queries.json
+
+---------------------------------------------------------------------------
+STAGE 3 — PRE-BID MEETING (OPTIONAL)
+---------------------------------------------------------------------------
+Agent    : MeetingAgent
+Input    : One of:
+           (a) Fireflies meeting ID (auto-fetch transcript via API)
+           (b) Transcript file path (uploaded via /upload-transcript)
+           (c) Audio file path (fallback)
+Process  :
+  1. Fetch or load meeting transcript
+  2. LLM analysis: extract resolved queries, new clarifications, action items
+  3. Identify tender-issued corrigenda mentioned in meeting
+  4. Produce structured meeting analysis
+
+Skip Condition: If no transcript/meeting_id is provided, Stage 3 is skipped
+                and a warning is logged. Stages 4 and 5 also skip automatically.
+
+HITL Gate : MEETING_REVIEW (optional)
+Stored In : stage3_outputs table
+
+---------------------------------------------------------------------------
+STAGE 4 — POST-MEETING QUERY REFINEMENT (OPTIONAL)
+---------------------------------------------------------------------------
+Agent    : PostQueryAgent
+Input    : Stage 2 original queries + Stage 3 meeting analysis
+Process  :
+  1. Cross-reference original queries vs. meeting outcomes
+  2. Identify unresolved questions
+  3. Draft refined follow-up queries
+  4. Generate follow-up email draft
+
+Skip Condition: Skipped automatically if Stage 3 was skipped
+HITL Gate : EMAIL_APPROVAL for follow-up query email
+Stored In : stage4_outputs table
+
+---------------------------------------------------------------------------
+STAGE 5 — CORRIGENDUM / AMENDMENT TRACKING (OPTIONAL)
+---------------------------------------------------------------------------
+Agent    : CorrigendumAgent
+Input    : Corrigendum PDF (uploaded via /upload-corrigendum OR auto-generated)
+Process  :
+  1. Extract corrigendum PDF text
+  2. Store in ChromaDB vector store for RAG retrieval
+  3. LLM diff analysis: compare corrigendum vs. original tender summary
+  4. For each change detected:
+     - clause, change_type (MODIFIED/ADDED/REMOVED)
+     - original_value, new_value
+     - severity (CRITICAL/MINOR/INFO)
+     - affects_eligibility, affects_timeline, affects_budget
+  5. Patch the original Stage 1 summary with approved changes
+  6. Save patched summary as updated_summary_json in DB
+
+Skip Condition: If no corrigendum path provided, Stage 5 is skipped.
+                Stages 6+ use Stage 1 summary directly as fallback.
+
+HITL Gate : CRITICAL_REVIEW — analyst must review every detected change
+Stored In : stage5_outputs + corrigendum_approvals tables
+
+---------------------------------------------------------------------------
+STAGE 6 — BID PREPARATION PLANNING
+---------------------------------------------------------------------------
+Agent    : PlannerAgent
+Input    : Stage 5 patched tender summary (or Stage 1 if Stage 5 skipped)
+Process  :
+  1. Generate full document checklist based on tender requirements
+  2. Create milestone timeline leading to submission deadline
+  3. Assign responsibilities and priorities to each document
+  4. Output structured bid preparation plan
+
+HITL Gate : (present, human confirms bid plan before drafting begins)
+Stored In : stage6_outputs table + outputs/{tid}/stage_6_bid_plan.json
+
+---------------------------------------------------------------------------
+STAGE 7 — BID DOCUMENT DRAFTING
+---------------------------------------------------------------------------
+Agent    : BidPreparationAgent + SubmissionAgent
+Input    : Stage 6 plan + tender requirements
+Process  :
+  1. Draft Technical Qualification (TQ) Package — company capability statements,
+     methodology, team CVs, past project references
+  2. Draft Price Qualification (PQ) Package — Bill of Quantities (BOQ),
+     cost breakdown, financial bid
+  3. Create submission receipt with document inventory
+  4. Save three output files:
+     - stage_7_tq_package.json
+     - stage_7_pq_package.json
+     - stage_7_submission_receipt.json
+
+HITL Gate : Human reviews both bid packages before proceeding to evaluation
+Stored In : stage7_outputs table (tq_json, pq_json, receipt_json columns)
+
+---------------------------------------------------------------------------
+STAGE 8 — BID OPENING & ELIGIBILITY VALIDATION
+---------------------------------------------------------------------------
+Agent    : ValidationAgent (Rule Engine + LLM discrepancy check)
+Input    : Stage 7 TQ Package + Stage 7 PQ Package
+Process  :
+  1. Rule engine applies all mandatory eligibility criteria from the tender
+  2. Checks: annual turnover, years of experience, certifications, EMD/PBG,
+             required documents, technical team qualification
+  3. LLM cross-checks for discrepancies not caught by rules
+  4. Computes eligibility_score (0–100) and eligibility_status (ELIGIBLE/NOT_ELIGIBLE)
+
+Output:
+  eligibility_status : "ELIGIBLE" or "NOT_ELIGIBLE"
+  eligibility_score  : integer 0–100
+
+HITL Gate : ELIGIBILITY_APPROVAL — mandatory, analyst must validate result
+Stored In : stage8_outputs table + outputs/{tid}/stage_8_eligibility_report.json
+
+NOTE: If eligibility_status = NOT_ELIGIBLE and approved by analyst,
+      the pipeline continues to scoring but the final decision will be REJECT.
+
+---------------------------------------------------------------------------
+STAGE 9 — TECHNICAL EVALUATION / QCBS QUALITY SCORING
+---------------------------------------------------------------------------
+Agent    : ScoringAgent
+Input    : Stage 7 TQ Package + tender requirements (Stage 5 or Stage 1)
+Process  :
+  1. Score 5 QCBS quality dimensions (examples):
+     - Technical Methodology & Approach
+     - Relevant Experience & Past Projects
+     - Team Qualifications & Key Personnel
+     - Understanding of Requirements
+     - Innovation & Value Addition
+  2. Each dimension scored 0–100 with justification
+  3. Weighted average produces quality_score
+  4. Grade assigned based on score (A/B/C/D)
+  5. QCBS quality contribution = quality_score × 0.70
+
+Output:
+  quality_score               : float 0–100
+  qcbs_quality_contribution   : float (= quality_score × 0.70)
+  grade                       : "A" / "B" / "C" / "D"
+
+HITL Gate : SCORE_VALIDATION — analyst validates scorecard
+Stored In : stage9_outputs table + outputs/{tid}/stage_9_technical_score.json
+
+---------------------------------------------------------------------------
+STAGE 10 — FINANCIAL EVALUATION / QCBS PRICE SCORING
+---------------------------------------------------------------------------
+Agent    : FinanceAgent
+Input    : Stage 7 PQ Package (Bill of Quantities)
+Process  :
+  1. Parse BOQ: itemise all cost components
+  2. Compute total_bid_value_inr (INR)
+  3. Compare against tender budget estimate → budget_utilization_pct
+  4. Score financial competitiveness (lower cost relative to budget = higher score)
+  5. QCBS financial contribution = financial_score × 0.30
+
+Output:
+  financial_score              : float 0–100
+  qcbs_financial_contribution  : float (= financial_score × 0.30)
+  total_bid_value_inr          : float (total bid value in INR)
+  budget_utilization_pct       : float (bid value as % of budget estimate)
+
+HITL Gate : (present)
+Stored In : stage10_outputs table + outputs/{tid}/stage_10_financial_score.json
+
+NOTE: If bid is NOT_ELIGIBLE, this stage may still run to compute a preview
+      score for reporting purposes, but the decision in Stage 11 will be REJECT.
+
+---------------------------------------------------------------------------
+STAGE 11 — DECISION ENGINE
+---------------------------------------------------------------------------
+Agent    : DecisionAgent
+Input    : Stage 8 eligibility + Stage 9 quality score + Stage 10 financial score
+Process  :
+  1. Compute final QCBS score:
+     Final Score = qcbs_quality_contribution + qcbs_financial_contribution
+                 = (quality_score × 0.70) + (financial_score × 0.30)
+  2. Apply decision logic based on:
+     - Eligibility status
+     - Final QCBS score vs. award threshold
+     - Decision confidence rating
+  3. Output award_decision: AWARD / CONDITIONAL / REJECT / NOT_ELIGIBLE
+
+Output:
+  final_qcbs_score   : float
+  award_decision     : "AWARD" / "CONDITIONAL" / "REJECT" / "NOT_ELIGIBLE"
+  decision_confidence: "HIGH" / "MEDIUM" / "LOW"
+
+HITL Gate : FINAL_APPROVAL — critical; human must confirm final decision
+Stored In : stage11_outputs table + outputs/{tid}/stage_11_decision_report.json
+
+---------------------------------------------------------------------------
+STAGE 12 — REFLECTION & GUARDRAILS
+---------------------------------------------------------------------------
+Agent    : ReflectionAgent (deterministic rule engine)
+Input    : All stage outputs (8, 9, 10, 11) + tender summary
+Process  :
+  1. Runs deterministic validation rules (not LLM-based)
+  2. Checks for data consistency across all stages
+  3. Verifies: score bounds, eligibility-decision alignment, data completeness
+  4. Flags any anomalies or inconsistencies
+  5. Output: is_clean (True if all rules pass)
+
+Output:
+  total_rules   : int (number of rules checked)
+  passed_rules  : int
+  failed_rules  : int
+  is_clean      : bool
+
+HITL Gate : REFLECTION_REVIEW — critical; analyst reviews any rule failures
+Stored In : stage12_outputs table + outputs/{tid}/stage_12_validation_report.json
+
+---------------------------------------------------------------------------
+STAGE 13 — FINAL OUTPUT & REPORTING
+---------------------------------------------------------------------------
+Agent    : ReportAgent
+Input    : All evaluated stage data (Stages 1–12)
+Process  :
+  1. Compile all stage outputs into a unified report structure
+  2. Render HTML report (PDF optional — requires WeasyPrint or similar)
+  3. Save report to outputs/{tender_id}/final_report/
+  4. Store report_path in stage13_outputs table
+
+HITL Gate : FINAL_REPORT_APPROVAL — official approval before report is shared
+Stored In : stage13_outputs table
+
+Report Contains:
+  - Executive Summary
+  - Tender Analysis (Stage 1)
+  - Risk & Gap Summary (Stage 2)
+  - Meeting Insights (Stage 3, if run)
+  - Eligibility Decision (Stage 8)
+  - QCBS Technical Scorecard (Stage 9)
+  - Financial Analysis (Stage 10)
+  - Final Decision + Score (Stage 11)
+  - Guardrail Validation (Stage 12)
+  - Appendices with all raw data
+
+
+================================================================================
+12. HUMAN-IN-THE-LOOP (HITL) GATES
+================================================================================
+
+WHAT ARE HITL GATES?
+  At critical decision points, the pipeline pauses and creates a "HITL task"
+  that must be approved or rejected by an authorised human reviewer before
+  the pipeline continues. This ensures AI outputs are reviewed before any
+  official action (email dispatch, bid submission, final decision).
+
+HITL TASK TYPES AND STAGES
+  Task Type               Stage    Who Reviews              Risk if Skipped
+  -------------------------------------------------------------------
+  VALIDATE_SUMMARY        1        Analyst                  Wrong tender interpretation
+  EMAIL_APPROVAL          2,4      Analyst                  Premature/incorrect email
+  MEETING_REVIEW          3        Analyst (optional)       Meeting misinterpretation
+  CRITICAL_REVIEW         5        Analyst                  Wrong corrigendum changes applied
+  ELIGIBILITY_APPROVAL    8        Analyst                  Ineligible bid proceeds
+  SCORE_VALIDATION        9        Analyst                  Wrong technical scores recorded
+  (financial review)      10       Analyst                  Wrong financial scores
+  FINAL_APPROVAL          11       Analyst + Manager        Wrong award decision
+  REFLECTION_REVIEW       12       Analyst                  Data inconsistencies missed
+  FINAL_REPORT_APPROVAL   13       Analyst + Manager        Incorrect report shared
+
+HITL TIMEOUT: 3 hours (10,800 seconds) before a task auto-expires
+
+HOW TO ACTION HITL TASKS
+
+  1. View pending tasks:
+     GET /hitl/pending
+     → Returns list with task_id, tender_id, type for each pending task
+
+  2. Approve a task:
+     POST /hitl/{task_id}/approve
+     Body: { "comment": "Reviewed and confirmed." }
+
+  3. Reject a task:
+     POST /hitl/{task_id}/reject
+     Body: { "comment": "Summary is incorrect — re-run." }
+
+  Note: task_id is returned in the HITL pending list and in the HITL
+  queue shown on the dashboard's "HITL Queue" tab.
+
+SKIP HITL (API mode)
+  When running via the REST API, the parameter skip_hitl=True is
+  automatically set, which auto-approves all HITL gates. This enables
+  fully automated pipeline runs without manual intervention.
+  In production with real bids, skip_hitl should remain False so that
+  human oversight is preserved at each critical decision point.
+
+
+================================================================================
+13. LLM PROVIDER CHAIN & FALLBACK LOGIC
+================================================================================
+
+The system uses a unified LLM service (app/services/llm_service.py) that
+abstracts away the specific provider. All agents call this service — they
+never import provider SDKs directly.
+
+PROVIDER HIERARCHY (tried in order)
+  1. Claude (Anthropic)   — PRIMARY  — set by LLM_PROVIDER=claude
+     Model: claude-opus-4-5 (or current production Anthropic model)
+     API Key: ANTHROPIC_API_KEY
+     Best for: Complex reasoning, long documents, structured JSON extraction
+
+  2. Groq Llama 3.3       — FALLBACK 1
+     Model: llama-3.3-70b-versatile (set via GROQ_MODEL)
+     API Key: GROQ_API_KEY
+     Used when: Claude API is unavailable or times out
+
+  3. OpenAI GPT           — FALLBACK 2
+     Model: (configured via SDK defaults)
+     API Key: OPENAI_API_KEY
+     Used when: Both Claude and Groq are unavailable
+
+SWITCHING PROVIDERS
+  Change LLM_PROVIDER in .env to "claude" / "groq" / "openai"
+  Restart the server for the change to take effect.
+
+LLM CACHE
+  - Enabled by default (LLM_CACHE_ENABLED=True)
+  - In-memory LRU cache with 200 entries
+  - Cache key: SHA hash of (prompt + system message + max_tokens)
+  - Identical prompts return cached response (saves API cost)
+  - Cache stats visible at GET /metrics → "llm_cache" field
+  - Cache is reset on server restart (not persisted to disk)
+
+
+================================================================================
+14. RAG SYSTEM (CHROMADB VECTOR STORE)
+================================================================================
+
+WHAT IS RAG?
+  Retrieval-Augmented Generation — the system can store document chunks
+  in a vector database (ChromaDB) and retrieve the most relevant chunks
+  when answering questions, rather than sending the entire document to the LLM.
+
+USAGE IN BMS
+  - Each tender gets its own ChromaDB collection: "tender_{tender_id}"
+  - Company profile is stored in: "company_profile" (shared collection)
+  - Used primarily in Stage 5 (corrigendum diff) and optional RAG queries
+
+CONFIGURATION
+  CHROMA_PERSIST_DIR    = "chroma_db"    (local folder, auto-created)
+  CHROMA_COLLECTION_PREFIX = "tender_"
+  RAG_TOP_K             = 5             (top 5 chunks retrieved per query)
+  RAG_CHUNK_SIZE        = 15,000        (characters per chunk)
+  RAG_CHUNK_OVERLAP     = 2,000
+
+GRACEFUL DEGRADATION
+  ChromaDB import is wrapped in a try/except block.
+  If ChromaDB is unavailable (not installed or storage error):
+  - CHROMA_AVAILABLE = False
+  - GET /health returns chromadb: "unavailable"
+  - RAG features are disabled; the pipeline continues without vector search
+  - All 13 pipeline stages continue to function using direct LLM calls
+
+
+================================================================================
+15. FRONTEND DASHBOARD
+================================================================================
+
+URL: http://localhost:8000/dashboard
+
+The dashboard is a single-page application (SPA) built in vanilla HTML/CSS/JS
+and served directly from the FastAPI backend (no separate frontend server needed).
+
+THEME: Dark, GitHub-inspired design
+
+NAVIGATION TABS
+  1. Dashboard     — System metrics, pipeline run count, HITL queue count
+  2. Tenders       — List of all processed tenders with status badges
+  3. Run Pipeline  — Form to submit tender text or trigger file-based pipeline
+  4. Upload Files  — Upload tender PDFs, transcripts, corrigendum, company profile
+  5. HITL Queue    — View and action pending human approval tasks
+
+AUTHENTICATION ON DASHBOARD
+  - On first visit, a modal prompts for the JWT Bearer token
+  - Token is saved to localStorage under the key "bms_api_key"
+  - All API calls from the dashboard include the token in Authorization header
+  - To get a token: call POST /auth/login (or use Swagger docs at /docs)
+
+FILE UPLOAD ROUTING
+  File Type          Upload Button        API Endpoint
+  ---------------------------------------------------
+  Tender PDF         "Upload Tender"      POST /upload-tender
+  Meeting Transcript "Upload Transcript"  POST /upload-transcript
+  Corrigendum PDF    "Upload Corrigendum" POST /upload-corrigendum
+  Company Profile    "Upload Company"     POST /upload-company-profile
+
+HITL ACTIONS ON DASHBOARD
+  The HITL Queue tab shows all pending tasks.
+  Each task shows: tender ID, task type, and Approve / Reject buttons.
+  Clicking a button calls POST /hitl/{task_id}/approve or /reject.
+
+
+================================================================================
+16. LOGGING SYSTEM
+================================================================================
+
+LOG FILE: logs/bms.log (relative to server working directory)
+Full path in current setup: C:\Users\HP\Desktop\ooumphbms\logs\bms.log
+
+FORMAT:
+  [YYYY-MM-DD HH:MM:SS] LEVEL | run_id | module | message
+
+  Example:
+  [2026-07-22 14:35:01] INFO | job_71d76a64 | app.workflows.stage_1_tender | Stage 1 complete
+
+LEVELS
+  DEBUG  — verbose; enabled when DEBUG=True in .env
+  INFO   — normal pipeline progress messages
+  WARNING — non-fatal issues (ChromaDB unavailable, optional step skipped)
+  ERROR  — stage failures, API errors
+
+LOG ROTATION
+  Max file size: 10 MB per file
+  Max files kept: 5 (bms.log, bms.log.1, ..., bms.log.5)
+
+RUN ID (Correlation ID)
+  Each pipeline run gets a unique run_id (e.g., "job_71d76a64")
+  This ID appears in every log line for that run, making it easy to
+  filter all logs for a specific pipeline execution.
+
+TO MONITOR LIVE:
+  PowerShell: Get-Content logs\bms.log -Wait -Tail 50
+  Git Bash:   tail -f logs/bms.log
+
+
+================================================================================
+17. HOW TO RUN THE SERVER
+================================================================================
+
+PREREQUISITES
+  1. Python 3.10–3.14 installed
+  2. .env file configured with valid API keys
+  3. Dependencies installed:
+     cd C:\Users\HP\Desktop\ooumphbms
+     C:\Python314\python.exe -m pip install -r requirements.txt
+
+START THE SERVER
+  Development (with auto-reload):
+     C:\Python314\python.exe run_api.py
+     — or —
+     C:\Python314\python.exe run_api.py --reload
+
+  Production (stable, no reload):
+     C:\Python314\python.exe run_api.py
+     (Set DEBUG=False in .env for production mode)
+
+SERVER WILL START ON: http://localhost:8000
+
+VERIFY SERVER IS RUNNING:
+  curl.exe http://localhost:8000/health
+  → Should return: { "status": "ok", ... }
+
+SWAGGER DOCS (when DEBUG=True):
+  http://localhost:8000/docs
+
+STOP THE SERVER:
+  Ctrl+C in the terminal window
+  — or —
+  PowerShell: Get-Process -Name python* | Stop-Process -Force
+
+PROCESS MANAGEMENT NOTES (Windows-specific)
+  - Always start the server from PowerShell to get a real Windows PID
+  - Git Bash (MSYS2) processes have different PIDs than Windows tasklist
+  - To find the server process: Get-Process -Name python*
+  - The server binds to port 8000; only one instance can run at a time
+
+
+================================================================================
+18. TESTING
+================================================================================
+
+TEST FRAMEWORK: pytest + pytest-asyncio
+TEST COUNT: 47 tests, all passing
+TEST FILE LOCATION: tests/ directory
+
+RUN ALL TESTS:
+  cd C:\Users\HP\Desktop\ooumphbms
+  C:\Python314\python.exe -m pytest tests/ -v
+
+WHAT IS TESTED:
+  - API route responses (status codes, response shapes)
+  - Authentication (login, token validation, role checks)
+  - RBAC enforcement (analyst-only routes reject viewer tokens)
+  - Pipeline request validation (missing fields, wrong types)
+  - HITL endpoint logic
+  - Database CRUD operations
+  - Health and metrics endpoints
+
+TEST ARCHITECTURE:
+  - Uses pytest session-scoped TestClient (single server instance for all tests)
+  - Does not require a running server (TestClient embeds the ASGI app)
+  - Uses an in-memory SQLite database for test isolation
+  - LLM calls are mocked — tests do not hit actual API endpoints
+
+
+================================================================================
+19. FILE UPLOAD SYSTEM
+================================================================================
+
+ACCEPTED FILE TYPES
+  Tender PDF         : .pdf (max 10 MB)
+  Meeting Transcript : .txt or .pdf
+  Corrigendum        : .pdf
+  Company Profile    : .pdf
+
+UPLOAD FLOW
+  1. Client submits multipart/form-data to the appropriate endpoint
+  2. Server validates file type and size
+  3. File saved to input/{type}/{uuid}_{original_filename}
+  4. PDF extracted via PyMuPDF; OCR applied if text extraction fails
+  5. Extracted text passed to the relevant stage agent
+  6. Temp file deleted after processing (for tender uploads)
+
+STORAGE BACKEND
+  Default: local filesystem (input/ directory)
+  Configurable: MinIO or AWS S3 via STORAGE_BACKEND in .env
+
+
+================================================================================
+20. SAMPLE PIPELINE RUN RESULTS
+================================================================================
+
+The following is a real pipeline run performed during development testing,
+using a Government of India NIC IT Infrastructure procurement tender.
+
+TENDER: NIC IT Infrastructure — Servers, Networking Equipment, Firewalls
+        (Government procurement tender, 5-year contract)
+
+RUN PARAMETERS
+  Tender ID : 48f1fb24
+  Job ID    : job_71d76a64
+  Runtime   : ~7.5 minutes
+  Method    : QCBS (70% Quality, 30% Financial)
+  Stages 3, 4, 5 : Skipped (no transcript/corrigendum uploaded)
+
+STAGE RESULTS
+  Stage 1  : COMPLETED — Tender extracted successfully
+             Title: NIC IT Infrastructure Procurement
+             Scope: Supply, installation, commissioning of servers and networking
+             Budget: ~INR 45 Crore (estimated)
+             Deadline: 45 days from tender date
+
+  Stage 2  : COMPLETED — Gap analysis complete
+             Risk Level: HIGH
+             Key Gaps:
+               - Annual turnover requirement: 50 Cr (company data: unknown)
+               - 5+ years IT infrastructure experience (company data: unknown)
+               - ISO 27001 certification (company data: unknown)
+             Queries Generated: 8 MUST_ASK, 3 GOOD_TO_ASK
+
+  Stage 3  : SKIPPED (no meeting transcript provided)
+  Stage 4  : SKIPPED (Stage 3 skipped)
+  Stage 5  : SKIPPED (no corrigendum uploaded)
+
+  Stage 6  : COMPLETED — Bid preparation plan generated
+             Documents required: 14 items
+             Critical milestones: 6
+
+  Stage 7  : COMPLETED — Bid documents drafted
+             TQ Package: Technical methodology, team structure
+             PQ Package: BOQ with unit rates (estimated — no actual pricing)
+
+  Stage 8  : COMPLETED — Eligibility validation
+             Status: NOT_ELIGIBLE
+             Reason: Company profile not uploaded; turnover and experience
+                     data unavailable for validation
+             Score: 45/100
+
+  Stage 9  : COMPLETED — Technical evaluation
+             Quality Score: 62/100
+             Grade: C (Marginally Competitive)
+             QCBS Quality Contribution: 43.4 (= 62 × 0.70)
+
+  Stage 10 : COMPLETED — Financial evaluation
+             Financial Score: 65/100
+             QCBS Financial Contribution: 19.5 (= 65 × 0.30)
+
+  Stage 11 : COMPLETED — Decision engine
+             Final QCBS Score: 88.8 / 100
+             Award Decision: REJECT
+             Confidence: HIGH
+             Reason: Eligibility status NOT_ELIGIBLE; company profile missing
+
+  Stage 12 : COMPLETED — Guardrails check
+             Total Rules: 12
+             Passed: 10
+             Failed: 2 (company data fields missing)
+             Is Clean: False
+
+  Stage 13 : COMPLETED — Final report generated
+             Report Path: outputs/48f1fb24/final_report/
+
+INTERPRETATION:
+  The REJECT decision is EXPECTED and CORRECT for this test run.
+  The company profile PDF was not uploaded, so the system correctly
+  identified that no vendor data was available to confirm eligibility.
+  With a valid company profile uploaded, the pipeline would produce a
+  proper eligibility evaluation and potentially an AWARD decision.
+
+
+================================================================================
+21. KNOWN LIMITATIONS & CURRENT STATUS
+================================================================================
+
+CURRENT STATUS: Development / Testing Phase
+  - Server runs locally on Windows 11
+  - All 47 automated tests passing
+  - Full 13-stage pipeline functional end-to-end
+  - Frontend dashboard operational
+
+KNOWN LIMITATIONS
+
+  1. COMPANY PROFILE REQUIRED FOR MEANINGFUL RESULTS
+     The system cannot evaluate vendor eligibility without a company profile.
+     Upload the company profile PDF via /upload-company-profile before running
+     the pipeline. Without it, the decision will be REJECT/NOT_ELIGIBLE.
+
+  2. PYTHON 3.14 + JINJA2 INCOMPATIBILITY
+     Python 3.14 changed internal dict behaviour, breaking Jinja2 3.1.6's
+     LRU cache. The dashboard template is currently served using pathlib
+     string substitution instead of Jinja2. This is a known workaround.
+     Resolved by downgrading to Python 3.12 in production environments.
+
+  3. CHROMADB IS OPTIONAL
+     RAG features (vector search) are disabled when ChromaDB is unavailable.
+     The pipeline continues to work using direct LLM calls.
+     ChromaDB availability is shown in GET /health.
+
+  4. PIPELINE STAGES 3, 4, 5 ARE CONDITIONAL
+     These stages only run if the appropriate input files are provided:
+     - Stage 3: requires meeting transcript or Fireflies meeting ID
+     - Stage 4: only runs if Stage 3 ran
+     - Stage 5: requires corrigendum PDF
+
+  5. NO REAL EMAIL DISPATCH IN DEVELOPMENT
+     Stage 2 and Stage 4 generate email drafts but the SendGrid integration
+     requires a valid SENDGRID_API_KEY and is only active in production.
+
+  6. SINGLE-NODE DEPLOYMENT ONLY
+     The current architecture uses SQLite and local file storage.
+     For multi-user production deployment, migrate to PostgreSQL and
+     a shared file store (MinIO/AWS S3).
+
+  7. PDF REPORT GENERATION
+     Stage 13 generates an HTML report. PDF rendering requires WeasyPrint
+     or a headless browser, which is not installed in the current environment.
+
+  8. LLM COSTS
+     Each full pipeline run makes ~30–60 LLM API calls.
+     Estimated cost per run using Claude: approximately $0.50–$2.00 depending
+     on tender document length and chunking strategy.
+
+
+================================================================================
+22. SECURITY NOTES & PRODUCTION CHECKLIST
+================================================================================
+
+BEFORE GOING TO PRODUCTION, COMPLETE THESE STEPS:
+
+  [ ] Change JWT_SECRET_KEY in .env to a random 32+ character string
+  [ ] Change DEFAULT_ADMIN_PASS from "admin1234" to a strong password
+  [ ] Set DEBUG=False to disable Swagger docs (/docs endpoint)
+  [ ] Rotate all API keys (ANTHROPIC, GROQ, OPENAI, SENDGRID, FIREFLIES)
+  [ ] Move .env secrets to a secrets manager (AWS Secrets Manager, Azure KeyVault)
+  [ ] Deploy behind HTTPS (TLS/SSL certificate via nginx + certbot)
+  [ ] Replace SQLite with PostgreSQL for concurrent multi-user access
+  [ ] Replace local file storage with MinIO or AWS S3
+  [ ] Set ALLOWED_ORIGINS to your actual frontend domain
+  [ ] Set up log aggregation (CloudWatch, ELK, or similar)
+  [ ] Enable ChromaDB persistence on a network volume for production RAG
+  [ ] Set up automated database backups
+
+SECURITY FEATURES ALREADY IN PLACE
+  - PBKDF2-HMAC-SHA256 password hashing (260,000 iterations) — industry standard
+  - JWT HS256 tokens with expiry
+  - Role-based access control enforced on every protected route
+  - File type validation on all uploads
+  - File size limits (10 MB for tender PDFs)
+  - .env file excluded from version control (.gitignore)
+  - Input validation via Pydantic models on all API endpoints
+
+API KEY SECURITY
+  All API keys are in .env which is listed in .gitignore.
+  Never commit .env to version control.
+  If a key is accidentally exposed, rotate it immediately via the
+  respective provider's console (Anthropic Console, Groq Console, etc.).
+
+================================================================================
+END OF DOCUMENT
+================================================================================
+  BMS v2.0.0 | Ooumph AI | ooumph.ai@ooumph.com
+================================================================================
